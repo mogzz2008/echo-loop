@@ -1,0 +1,216 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Game, W, H, DT, REC_LEN, distToSeg, angDiff } from '../src/sim.js';
+import { RNG, dailySeed } from '../src/rng.js';
+import { UPGRADES, rollOffer, applyUpgrade, baseStats, CORES } from '../src/upgrades.js';
+import { buildWave, isBossWave, bossFor, WAVE_TIME } from '../src/waves.js';
+import { runBot } from '../src/bot.js';
+
+const idle = { mx: 0, my: 0, ax: W / 2 + 100, ay: H / 2, fire: false };
+function stepUntil(g, pred, input = idle, max = 60 * 120) {
+  for (let i = 0; i < max && !pred(g); i++) { g.update(DT, typeof input === 'function' ? input(g) : input); g.events.length = 0; }
+  return pred(g);
+}
+
+test('rng is deterministic per seed', () => {
+  const a = new RNG(42), b = new RNG(42), c = new RNG(43);
+  const sa = [a.next(), a.next(), a.next()], sb = [b.next(), b.next(), b.next()];
+  assert.deepEqual(sa, sb);
+  assert.notDeepEqual(sa, [c.next(), c.next(), c.next()]);
+  for (let i = 0; i < 1000; i++) { const v = a.next(); assert.ok(v >= 0 && v < 1); }
+});
+
+test('daily seed is stable for a date and differs across dates', () => {
+  const d1 = dailySeed(new Date(Date.UTC(2026, 11, 5, 3))), d2 = dailySeed(new Date(Date.UTC(2026, 11, 5, 22)));
+  const d3 = dailySeed(new Date(Date.UTC(2026, 11, 6, 3)));
+  assert.equal(d1.seed, d2.seed);
+  assert.notEqual(d1.seed, d3.seed);
+});
+
+test('waves: bosses on 5 and 10, budgets grow, schedule sorted', () => {
+  assert.ok(isBossWave(5) && isBossWave(10) && !isBossWave(4));
+  assert.equal(bossFor(5), 'warden');
+  assert.equal(bossFor(10), 'paradox');
+  const count = n => buildWave(n, new RNG(7)).spawns.reduce((s, p) => s + p.count, 0);
+  assert.ok(count(8) > count(2), 'later waves spawn more');
+  const w = buildWave(3, new RNG(1));
+  for (let i = 1; i < w.spawns.length; i++) assert.ok(w.spawns[i].t >= w.spawns[i - 1].t);
+  assert.ok(w.spawns[0].t < 1, 'action starts within the first second');
+});
+
+test('upgrade offers are distinct, valid and respect max level / requirements', () => {
+  const rng = new RNG(9);
+  for (let k = 0; k < 200; k++) {
+    const stats = baseStats(), levels = {};
+    const offer = rollOffer(rng, stats, levels, 3, 1 + (k % 10));
+    assert.equal(new Set(offer).size, offer.length);
+    assert.ok(!offer.includes('chain'), 'chain requires tether');
+  }
+  const stats = baseStats(), levels = {};
+  for (let i = 0; i < 5; i++) assert.equal(applyUpgrade(stats, levels, 'rapid'), true);
+  assert.equal(applyUpgrade(stats, levels, 'rapid'), false, 'capped at max');
+  for (let k = 0; k < 50; k++) assert.ok(!rollOffer(rng, stats, levels, 3, 5).includes('rapid'));
+});
+
+test('early offers always include an echo upgrade so the core mechanic is discovered', () => {
+  for (let s = 1; s < 60; s++) {
+    const offer = rollOffer(new RNG(s), baseStats(), {}, 3, 1);
+    assert.ok(offer.some(id => UPGRADES.find(u => u.id === id).tag === 'echo'), `seed ${s}: ${offer}`);
+  }
+});
+
+test('cores: each has distinct stats and Lance starts with a tether', () => {
+  assert.equal(CORES.length, 3);
+  assert.equal(baseStats('lance').tether, 1);
+  assert.ok(baseStats('scatter').shots > baseStats('pulse').shots);
+});
+
+test('a wave records the player path and becomes an echo that replays it exactly', () => {
+  const g = new Game({ seed: 11 });
+  // move in a known pattern during wave 1
+  const path = (gg) => ({ mx: Math.cos(gg.waveT * 2), my: Math.sin(gg.waveT * 2), ax: 0, ay: 0, fire: true });
+  stepUntil(g, gg => gg.phase === 'wave');
+  g.player.hp = 99; // survive regardless
+  stepUntil(g, gg => gg.phase === 'upgrade', path);
+  assert.equal(g.echoes.length, 1);
+  const e = g.echoes[0];
+  assert.ok(e.len > REC_LEN * 0.95, 'nearly a full recording');
+  const sample = 300, rx = e.rec.x[sample], ry = e.rec.y[sample];
+  g.choose(0);
+  stepUntil(g, gg => gg.phase === 'wave');
+  // advance to the same tick of the new wave
+  stepUntil(g, gg => Math.floor(gg.waveT / DT) >= sample, idle);
+  assert.ok(Math.abs(e.x - rx) < 1e-3 && Math.abs(e.y - ry) < 1e-3, 'echo is where you were');
+});
+
+test('echo slots are capped and the oldest fades', () => {
+  const g = new Game({ seed: 3 });
+  g.player.hp = 999;
+  for (let w = 0; w < 4; w++) {
+    stepUntil(g, gg => gg.phase === 'wave');
+    g.waveT = WAVE_TIME - 0.05;
+    stepUntil(g, gg => gg.phase === 'upgrade');
+    assert.equal(g.phase, 'upgrade');
+    const nonEcho = g.offer.findIndex(id => id !== 'persist');
+    g.choose(Math.max(0, nonEcho));
+  }
+  assert.equal(g.echoesMade, 4);
+  assert.equal(g.echoes.length, Math.min(4, g.stats.maxEchoes));
+  assert.equal(g.echoes[0].n, 4, 'newest first');
+});
+
+test('player shots damage and kill enemies, kills drop shards and score', () => {
+  const g = new Game({ seed: 5 });
+  stepUntil(g, gg => gg.phase === 'wave');
+  g.queue = [];
+  const e = g.makeEnemy('drifter', g.player.x + 200, g.player.y, 0);
+  e.speed = 0;
+  stepUntil(g, gg => gg.kills > 0, { mx: 0, my: 0, ax: e.x, ay: e.y, fire: true }, 600);
+  assert.equal(g.kills, 1);
+  assert.ok(g.score > 0);
+  assert.ok(g.shards.length >= 1 || g.bank >= 1);
+});
+
+test('getting hit costs a heart, grants invulnerability, and death ends the run', () => {
+  const g = new Game({ seed: 2 });
+  stepUntil(g, gg => gg.phase === 'wave');
+  const hp = g.player.hp;
+  g.player.inv = 0;
+  g.hurtPlayer(g.player.x + 5, g.player.y);
+  assert.equal(g.player.hp, hp - 1);
+  assert.ok(g.player.inv > 1);
+  g.player.hp = 1; g.player.inv = 0;
+  g.hurtPlayer(g.player.x + 5, g.player.y);
+  assert.equal(g.phase, 'dead');
+  assert.ok(g.events.some(ev => ev.type === 'death'));
+});
+
+test('dash grants i-frames and moves fast', () => {
+  const g = new Game({ seed: 2 });
+  stepUntil(g, gg => gg.phase === 'wave');
+  const x0 = g.player.x;
+  g.update(DT, { ...idle, mx: 1, dash: true });
+  for (let i = 0; i < 9; i++) g.update(DT, { ...idle, mx: 1 });
+  assert.ok(g.player.x - x0 > 120, 'dash covers ground');
+  assert.ok(g.player.dashCd > 0);
+});
+
+test('tether beams damage enemies crossing the line between you and an echo', () => {
+  const g = new Game({ seed: 8, core: 'lance' });
+  stepUntil(g, gg => gg.phase === 'wave');
+  g.waveT = WAVE_TIME - 0.02; g.player.hp = 99;
+  stepUntil(g, gg => gg.phase === 'upgrade', { mx: 1, my: 0, ax: 0, ay: 0, fire: false });
+  g.choose(0);
+  stepUntil(g, gg => gg.phase === 'wave');
+  g.queue = [];
+  const ec = g.echoes[0];
+  const e = g.makeEnemy('bulwark', (g.player.x + ec.x) / 2, (g.player.y + ec.y) / 2, 0);
+  e.speed = 0; const hp0 = e.hp;
+  g.applyTethers(0.5);
+  assert.ok(e.hp < hp0, 'tether hurt the enemy');
+  assert.ok(distToSeg(0, 5, -10, 0, 10, 0) === 5);
+});
+
+test('wraiths erase echoes on contact', () => {
+  const g = new Game({ seed: 4 });
+  g.player.hp = 99;
+  stepUntil(g, gg => gg.phase === 'wave');
+  g.waveT = WAVE_TIME - 0.02;
+  stepUntil(g, gg => gg.phase === 'upgrade');
+  g.choose(0);
+  stepUntil(g, gg => gg.phase === 'wave');
+  g.queue = [];
+  const ec = g.echoes[0];
+  g.makeEnemy('wraith', ec.x + 10, ec.y, 0);
+  stepUntil(g, gg => gg.echoes.length === 0, idle, 120);
+  assert.equal(g.echoes.length, 0);
+  assert.equal(g.echoesLost, 1);
+});
+
+test('resonance: a shot through an echo splits', () => {
+  const g = new Game({ seed: 6 });
+  g.stats.resonance = 1;
+  g.echoes.push({ id: 999, n: 1, x: 500, y: 450, rec: { x: new Float32Array(10).fill(500), y: new Float32Array(10).fill(450), a: new Float32Array(10), f: new Uint8Array(10) }, len: 10, hue: 0, slot: 0, fireCd: 9, novaT: 9 });
+  g.phase = 'wave';
+  g.bullets.push({ id: 1, x: 490, y: 450, vx: 600, vy: 0, dmg: 1, r: 5, pierce: 0, bounce: 0, life: 1, owner: 'p', hits: [], res: false });
+  g.updateBullets(DT);
+  assert.equal(g.bullets.length, 3);
+  assert.ok(g.bullets.every(b => b.res));
+});
+
+test('warden shield opens after 4 orbs break, then regrows', () => {
+  const g = new Game({ seed: 12 });
+  g.player.hp = 999;
+  g.startWave(5);
+  stepUntil(g, gg => gg.boss && gg.boss.spawnT <= 0 && gg.boss.orbsAlive === 6, idle, 600);
+  const b = g.boss;
+  g.update(DT, idle);
+  assert.ok(b.shielded);
+  const orbs = g.enemies.filter(e => e.type === 'orb').slice(0, 4);
+  for (const o of orbs) g.kill(o);
+  g.update(DT, idle); g.update(DT, idle);
+  assert.equal(b.shielded, false);
+  assert.ok(b.exposedT > 0);
+  for (let i = 0; i < 60 * 6.5; i++) { g.player.inv = 9; g.update(DT, idle); }
+  assert.equal(b.orbsAlive, 6);
+});
+
+test('balance: autopilot clears wave 4 on every seed and usually wins (pulse)', () => {
+  let wins = 0;
+  for (let s = 1; s <= 6; s++) {
+    const g = runBot(Game, { seed: s * 101 }, 900);
+    assert.ok(g.wave >= 4, `seed ${s} died on wave ${g.wave}`);
+    if (g.phase === 'victory') wins++;
+  }
+  assert.ok(wins >= 3, `wins ${wins}/6`);
+});
+
+test('a long run keeps entity counts bounded (no leaks)', () => {
+  const g = runBot(Game, { seed: 77 }, 300);
+  assert.ok(g.bullets.length < 800 && g.ebullets.length < 800 && g.enemies.length < 200 && g.shards.length < 400);
+  assert.ok(Number.isFinite(g.player.x) && Number.isFinite(g.score));
+});
+
+test('angDiff wraps', () => {
+  assert.ok(Math.abs(angDiff(Math.PI - 0.1, -Math.PI + 0.1) + 0.2) < 1e-9);
+});

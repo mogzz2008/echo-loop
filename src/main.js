@@ -1,0 +1,357 @@
+// Boot, input, screens, persistence and the frame loop.
+import { Game, DT, W, H } from './sim.js';
+import { Renderer, COLORS } from './render.js';
+import { Audio } from './audio.js';
+import { CORES, UPGRADES, upgradeById } from './upgrades.js';
+import { botInput, botChoose } from './bot.js';
+import { dailySeed } from './rng.js';
+import { ICONS } from './icons.js';
+import { FINAL_WAVE } from './waves.js';
+
+const $ = (s) => document.querySelector(s);
+const canvas = $('#c');
+const R = new Renderer(canvas);
+const A = new Audio();
+
+// ---------- persistence ----------
+const SAVE_KEY = 'echoloop.v1';
+const DEFAULT_SAVE = { best: 0, bestWave: 0, wins: 0, runs: 0, unlocked: { pulse: true }, daily: {}, core: 'pulse',
+  settings: { master: 0.8, music: 0.7, sfx: 0.8, autofire: true, reduceShake: false, muted: false }, seenTutorial: false };
+let save = loadSave();
+function loadSave() {
+  try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s) return { ...DEFAULT_SAVE, ...s, settings: { ...DEFAULT_SAVE.settings, ...s.settings }, unlocked: { pulse: true, ...s.unlocked } }; } catch {}
+  return structuredClone(DEFAULT_SAVE);
+}
+function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} }
+
+// ---------- OpenGame SDK (only when hosted on OpenGame, so other hosts never probe localhost) ----------
+let og = null;
+const hostedOnOpenGame = /(^|\.)opengame\.(gg|io)$/.test(location.hostname) || new URLSearchParams(location.search).has('og');
+if (hostedOnOpenGame) {
+  const s = document.createElement('script');
+  s.src = 'vendor/opengame.js';
+  s.onload = async () => {
+    try {
+      og = window.OpenGame && window.OpenGame.og;
+      if (!og) return;
+      await og.init();
+      og.ready();
+      og.onPause((p) => { if (p && state === 'play') pauseGame(); A.suspend(p); });
+      og.audio?.onHostMute?.((m) => A.setMuted(m || save.settings.muted));
+    } catch (e) { console.warn('OpenGame SDK unavailable', e); }
+  };
+  document.head.appendChild(s);
+}
+function submitScore(sum) {
+  if (!og) return;
+  try {
+    og.leaderboard(sum.daily ? 'daily_score' : 'score').submit(sum.score, sum.daily ? undefined : { mode: sum.core }).catch(() => {});
+    if (!sum.daily) og.leaderboard('waves').submit(sum.wave).catch(() => {});
+  } catch {}
+}
+
+// ---------- state ----------
+let state = 'title';            // title | play | upgrade | pause | over
+let game = null;                // the real run
+let attract = null;             // demo run behind the menus
+let selCore = save.unlocked[save.core] ? save.core : 'pulse';
+let mode = 'std';
+let upgradeAt = 0, overAt = 0, inputLockUntil = 0;
+const keys = new Set();
+const mouse = { x: innerWidth / 2, y: innerHeight / 2, down: false, right: false };
+let dashQueued = false;
+
+function show(id) {
+  for (const el of document.querySelectorAll('.screen')) el.classList.toggle('show', el.id === id);
+  document.body.classList.toggle('menu', id !== null);
+}
+
+// ---------- title ----------
+function buildTitle() {
+  const box = $('#cores'); box.innerHTML = '';
+  for (const c of CORES) {
+    const unlocked = !!save.unlocked[c.id];
+    const b = document.createElement('button');
+    b.className = 'core' + (c.id === selCore ? ' sel' : '') + (unlocked ? '' : ' locked');
+    b.style.setProperty('--c', c.color);
+    b.innerHTML = `<b>${c.name}</b><span>${unlocked ? c.blurb : 'Locked — ' + c.unlock.text}</span>`;
+    b.onclick = () => { if (!unlocked) { A.play({ type: 'uiBad' }); return; } selCore = c.id; save.core = c.id; persist(); A.play({ type: 'ui' }); buildTitle(); };
+    box.appendChild(b);
+  }
+  const d = dailySeed();
+  $('#dailyKey').textContent = d.key;
+  for (const m of document.querySelectorAll('.mode')) m.classList.toggle('sel', m.dataset.mode === mode);
+  const db = save.daily[d.key];
+  $('#bestLine').textContent = save.runs
+    ? `Best ${save.best.toLocaleString('en-US')} · furthest wave ${save.bestWave}${save.wins ? ` · ${save.wins} win${save.wins > 1 ? 's' : ''}` : ''}${db ? ` · today's daily ${db.toLocaleString('en-US')}` : ''}`
+    : 'First loop. Survive ten waves and beat the Paradox.';
+}
+for (const m of document.querySelectorAll('.mode')) m.onclick = () => { mode = m.dataset.mode; A.init(); A.play({ type: 'ui' }); buildTitle(); };
+
+function toTitle() {
+  state = 'title'; game = null;
+  show('title'); buildTitle();
+  A.setMuffle(false); A.setMusic('title', 0);
+  newAttract();
+}
+function newAttract() { attract = new Game({ seed: (Math.random() * 1e9) >>> 0, core: CORES[Math.floor(Math.random() * 3)].id }); attract.coreColor = '#4ff6ff'; }
+
+// ---------- run ----------
+function startRun() {
+  A.init();
+  const d = dailySeed();
+  const seed = mode === 'daily' ? d.seed : (Math.random() * 1e9) >>> 0;
+  game = new Game({ seed, core: selCore, daily: mode === 'daily' });
+  game.coreColor = (CORES.find(c => c.id === selCore) || CORES[0]).color;
+  R.trail.length = 0;
+  state = 'play';
+  show(null);
+  inputLockUntil = performance.now() + 250;
+  A.setMuffle(false);
+  if (!save.seenTutorial) hint('Auto-fire is ON · move with WASD · aim with the mouse · SPACE to dash', 6000);
+}
+
+function pauseGame() { if (state !== 'play') return; state = 'pause'; show('pause'); A.setMuffle(true); }
+function resumeGame() { if (state !== 'pause') return; state = 'play'; show(null); A.setMuffle(false); inputLockUntil = performance.now() + 150; }
+
+let hintT = 0;
+function hint(text, ms = 3000) { const h = $('#hint'); h.textContent = text; h.classList.add('show'); clearTimeout(hintT); hintT = setTimeout(() => h.classList.remove('show'), ms); }
+function toast(text, ms = 2200) { const t = $('#toast'); t.textContent = text; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), ms); }
+
+// ---------- upgrade screen ----------
+const RAR_COL = { common: '#4ff6ff', rare: '#ffb547', epic: '#ff3df0' };
+const TAG_NAME = { gun: 'GUN', echo: 'ECHO', body: 'BODY' };
+function openUpgrade() {
+  state = 'upgrade';
+  show('upgrade');
+  A.setMuffle(true);
+  inputLockUntil = performance.now() + 380;
+  const g = game;
+  const newest = g.echoes[0];
+  $('#upTitle').textContent = `WAVE ${g.wave} SURVIVED`;
+  $('#upSub').innerHTML = newest ? `That loop is now <b style="color:hsl(${newest.hue},100%,66%)">Echo ${newest.n}</b>. Next wave it replays your exact moves and fights beside you.` +
+    (g.echoes.length >= g.stats.maxEchoes && g.echoesMade > g.stats.maxEchoes ? ' (Oldest echo faded — take <b>Long Memory</b> to keep more.)' : '') : 'Choose an upgrade.';
+  renderCards();
+}
+function renderCards() {
+  const g = game, box = $('#cards');
+  box.innerHTML = '';
+  g.offer.forEach((id, i) => {
+    const u = upgradeById(id), lv = g.levels[id] || 0;
+    const b = document.createElement('button');
+    b.className = 'card'; b.style.setProperty('--c', RAR_COL[u.rarity]);
+    b.innerHTML = `<span class="key">${i + 1}</span><span class="tagc">${TAG_NAME[u.tag]}</span>
+      <span style="color:${RAR_COL[u.rarity]}">${ICONS[u.icon] || ''}</span>
+      <span class="rar">${u.rarity.toUpperCase()}</span><span class="nm">${u.name}</span><span class="ds">${u.text(lv)}</span>
+      <span class="lv">${lv ? `Level ${lv} → ${lv + 1}` : 'New'} · max ${u.max}</span>`;
+    b.onclick = () => pick(i);
+    box.appendChild(b);
+  });
+  const rc = g.rerollCost(), mc = g.mendCost();
+  $('#rerollCost').textContent = `◆${rc}`; $('#mendCost').textContent = `◆${mc}`;
+  $('#reroll').disabled = g.bank < rc;
+  $('#mend').disabled = g.bank < mc || g.player.hp >= g.stats.maxHp;
+  $('#bank').textContent = `◆ ${g.bank} shards`;
+  const build = Object.entries(g.levels).map(([id, l]) => `${upgradeById(id).name}${l > 1 ? ' ×' + l : ''}`);
+  $('#build').textContent = build.length ? 'Build: ' + build.join(' · ') : '';
+}
+function pick(i) {
+  if (state !== 'upgrade' || performance.now() < inputLockUntil) return;
+  const id = game.offer[i];
+  if (!id || !game.choose(i)) return;
+  A.play({ type: 'upgrade' });
+  state = 'play'; show(null); A.setMuffle(false);
+  inputLockUntil = performance.now() + 200;
+  const u = upgradeById(id);
+  if (u.tag === 'echo' && !save.seenTutorial) hint(id === 'tether' ? 'Tether beams burn anything between you and your echoes' : id === 'resonance' ? 'Shoot THROUGH an echo to split your bullet' : 'Echo upgrade taken', 4000);
+}
+$('#reroll').onclick = () => { if (game && game.reroll()) { A.play({ type: 'ui' }); renderCards(); } else A.play({ type: 'uiBad' }); };
+$('#mend').onclick = () => { if (game && game.mend()) { A.play({ type: 'ui' }); renderCards(); } else A.play({ type: 'uiBad' }); };
+
+// ---------- game over / victory ----------
+function openOver(victory) {
+  state = 'over';
+  const sum = game.summary();
+  save.runs++;
+  const newBest = sum.score > save.best;
+  save.best = Math.max(save.best, sum.score);
+  save.bestWave = Math.max(save.bestWave, sum.wave);
+  if (victory) save.wins++;
+  const unlocks = [];
+  for (const c of CORES) if (c.unlock && !save.unlocked[c.id] && save.bestWave >= c.unlock.wave) { save.unlocked[c.id] = true; unlocks.push(c.name); }
+  if (sum.daily) { const k = dailySeed().key; save.daily[k] = Math.max(save.daily[k] || 0, sum.score); }
+  save.seenTutorial = true;
+  persist();
+  submitScore(sum);
+  $('#overTitle').textContent = victory ? 'LOOP CLOSED' : 'LOOP BROKEN';
+  $('#overTitle').style.color = victory ? '#fff27a' : '';
+  $('#overSub').textContent = victory ? 'You beat the Paradox. Your echoes carried ' + sum.echoShare + '% of the damage.' :
+    `Wave ${sum.wave}${sum.wave >= 5 ? '' : ' — echoes get stronger the longer you survive'}. Your echoes dealt ${sum.echoShare}% of the damage.`;
+  const st = [
+    ['SCORE', sum.score.toLocaleString('en-US'), newBest], ['WAVE', sum.endless ? `${sum.wave} (endless)` : sum.wave], ['KILLS', sum.kills],
+    ['BEST CHAIN', sum.bestCombo], ['ECHOES MADE', sum.echoesMade], ['ECHOES ERASED', sum.echoesLost],
+  ];
+  $('#stats').innerHTML = st.map(([k, v, hl]) => `<div class="stat${hl ? ' hl' : ''}"><b>${v}</b><span>${k}${hl ? ' · NEW BEST' : ''}</span></div>`).join('');
+  $('#unlockLine').textContent = unlocks.length ? `Unlocked core: ${unlocks.join(', ')}` : '';
+  $('#endless').style.display = victory ? '' : 'none';
+  show('over');
+  A.setMusic('over', 0);
+  inputLockUntil = performance.now() + 700;
+}
+$('#retry').onclick = () => { if (performance.now() >= inputLockUntil) startRun(); };
+$('#toTitle').onclick = () => toTitle();
+$('#endless').onclick = () => {
+  if (!game || !game.continueEndless()) return;
+  openUpgrade();
+};
+$('#play').onclick = () => startRun();
+$('#resume').onclick = () => resumeGame();
+$('#restart').onclick = () => startRun();
+$('#quit').onclick = () => toTitle();
+
+// ---------- settings ----------
+let settingsReturn = 'title';
+function openSettings(from) { settingsReturn = from; show('settings'); syncSettings(); }
+$('#openSettings').onclick = () => openSettings('title');
+$('#openCredits').onclick = () => { settingsReturn = 'title'; show('credits'); };
+for (const b of document.querySelectorAll('.closeOverlay')) b.onclick = () => { if (settingsReturn === 'title') { show('title'); } else show(settingsReturn); };
+function syncSettings() {
+  for (const el of document.querySelectorAll('[data-set]')) {
+    const k = el.dataset.set;
+    if (el.type === 'checkbox') el.checked = !!save.settings[k]; else el.value = save.settings[k];
+  }
+}
+for (const el of document.querySelectorAll('[data-set]')) {
+  el.addEventListener('input', () => {
+    const k = el.dataset.set;
+    save.settings[k] = el.type === 'checkbox' ? el.checked : parseFloat(el.value);
+    applySettings(); persist();
+  });
+}
+function applySettings() {
+  const s = save.settings;
+  A.vol = { master: s.master, music: s.music, sfx: s.sfx };
+  A.setMuted(s.muted);
+}
+// pause screen gets a compact settings link
+{
+  const box = document.querySelector('#pause .settings-inline');
+  const b = document.createElement('button'); b.className = 'link'; b.textContent = 'Settings';
+  b.onclick = () => openSettings('pause'); box.appendChild(b);
+}
+
+// ---------- input ----------
+addEventListener('keydown', (e) => {
+  if (e.repeat && !['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) { keys.add(e.code); return; }
+  keys.add(e.code);
+  A.init();
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  const k = e.code;
+  if (state === 'play') {
+    if (k === 'Space' || k === 'ShiftLeft' || k === 'ShiftRight') dashQueued = true;
+    if (k === 'Escape' || k === 'KeyP') pauseGame();
+  } else if (state === 'pause') {
+    if (k === 'Escape' || k === 'KeyP') resumeGame();
+  } else if (state === 'title') {
+    if ((k === 'Enter' || k === 'Space') && $('#title').classList.contains('show')) { e.preventDefault(); startRun(); }
+  } else if (state === 'upgrade') {
+    if (k === 'Digit1' || k === 'Numpad1') pick(0);
+    if (k === 'Digit2' || k === 'Numpad2') pick(1);
+    if (k === 'Digit3' || k === 'Numpad3') pick(2);
+    if (k === 'KeyR') $('#reroll').click();
+    if (k === 'KeyH') $('#mend').click();
+  } else if (state === 'over') {
+    if (performance.now() < inputLockUntil) return;
+    if (k === 'Enter' || k === 'Space' || k === 'KeyR') { e.preventDefault(); startRun(); }
+    if (k === 'KeyE' && $('#endless').style.display !== 'none') $('#endless').click();
+    if (k === 'Escape') toTitle();
+  }
+  if (k === 'KeyM') { save.settings.muted = !save.settings.muted; applySettings(); persist(); toast(save.settings.muted ? 'Sound off' : 'Sound on'); }
+  if (k === 'KeyF') { save.settings.autofire = !save.settings.autofire; persist(); toast('Auto-fire ' + (save.settings.autofire ? 'ON' : 'OFF — hold left click to fire')); }
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
+canvas.addEventListener('mousedown', (e) => {
+  A.init();
+  if (e.button === 0) mouse.down = true;
+  if (e.button === 2) { mouse.right = true; if (state === 'play') dashQueued = true; }
+});
+addEventListener('mouseup', (e) => { if (e.button === 0) mouse.down = false; if (e.button === 2) mouse.right = false; });
+addEventListener('contextmenu', (e) => e.preventDefault());
+addEventListener('blur', () => { keys.clear(); mouse.down = false; pauseGame(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
+addEventListener('resize', () => R.resize());
+addEventListener('pointerdown', () => A.init(), { once: false });
+
+function readInput() {
+  const k = (c) => keys.has(c);
+  const mx = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
+  const my = (k('KeyS') || k('ArrowDown') ? 1 : 0) - (k('KeyW') || k('ArrowUp') ? 1 : 0);
+  const [ax, ay] = R.toWorld(mouse.x, mouse.y);
+  const locked = performance.now() < inputLockUntil;
+  const inp = { mx, my, ax, ay, fire: !locked && (save.settings.autofire || mouse.down), dash: dashQueued };
+  dashQueued = false;
+  return inp;
+}
+
+// ---------- frame loop ----------
+let last = performance.now(), acc = 0, fpsAvg = 60, lowFrames = 0;
+function consume(g, withAudio) {
+  for (const ev of g.events) {
+    R.handle(ev, g);
+    if (!withAudio) continue;
+    A.play(ev);
+    if (ev.type === 'waveStart') {
+      A.setMusic(ev.boss ? 'boss' : 'game', ev.echoes);
+      if (ev.echoes) setTimeout(() => A.play({ type: 'echoJoin' }), 250);
+    }
+    if (ev.type === 'waveEnd') upgradeAt = performance.now() + 900;
+    if (ev.type === 'victory') overAt = performance.now() + 1800;
+    if (ev.type === 'death') overAt = performance.now() + 1500;
+    if (ev.type === 'echoLost') hint(`A Wraith erased Echo ${ev.n}. Shoot Wraiths before they reach your echoes.`, 3500);
+  }
+  g.events.length = 0;
+}
+
+function tick(now) {
+  requestAnimationFrame(tick);
+  let dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  fpsAvg = fpsAvg * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
+  // adaptive quality: thin particles if the machine struggles
+  if (fpsAvg < 45) { lowFrames++; if (lowFrames > 120) R.quality = Math.max(0.35, R.quality - 0.15), lowFrames = 0; } else lowFrames = 0;
+
+  if (state === 'title' || (state === 'over' && !game)) {
+    if (attract) {
+      if (attract.phase === 'upgrade') attract.choose(botChoose(attract));
+      if (attract.phase === 'dead' || attract.phase === 'victory' || attract.wave > 4) newAttract();
+      attract.update(DT, botInput(attract));
+      attract.update(DT, botInput(attract));
+      consume(attract, false);
+      R.frame(attract, dt, { noHud: true, reduceShake: true });
+    }
+    return;
+  }
+  const g = game;
+  if (state === 'play') {
+    acc += dt;
+    let steps = 0;
+    while (acc >= DT && steps < 6) {
+      g.update(DT, readInput());
+      acc -= DT; steps++;
+    }
+    if (steps === 6) acc = 0;
+    consume(g, true);
+    if (g.phase === 'upgrade' && upgradeAt && now >= upgradeAt) { upgradeAt = 0; openUpgrade(); }
+    if ((g.phase === 'dead' || g.phase === 'victory') && overAt && now >= overAt) { overAt = 0; openOver(g.phase === 'victory'); }
+  }
+  R.frame(g, state === 'play' ? dt : dt * 0.25, { reduceShake: save.settings.reduceShake });
+}
+
+// ---------- boot ----------
+applySettings();
+syncSettings();
+toTitle();
+requestAnimationFrame((t) => { last = t; tick(t); });
+// test/automation hook (read-only snapshot)
+window.__echo = { get state() { return state; }, get game() { return game; }, startRun, pick, fps: () => fpsAvg };

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Echo Loop — every wave you survive fights beside you</title>
+<meta name="description" content="A neon twin-stick survival game where every wave you survive becomes a ghost echo that replays your exact moves and fights beside you.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2303040b'/%3E%3Cpath d='M27 16 8 26l4-10-4-10z' fill='%234ff6ff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c" aria-label="Echo Loop game canvas"></canvas>
+<div id="dim"></div>
+
+<section id="title" class="screen show">
+  <div class="logo" aria-label="Echo Loop"><span class="l1">ECHO</span><span class="l2">LOOP</span></div>
+  <p class="tag">Every wave you survive becomes a ghost that replays your exact moves — and fights beside you.</p>
+  <div id="cores" class="cores"></div>
+  <div class="modes">
+    <button class="mode sel" data-mode="std">Standard run</button>
+    <button class="mode" data-mode="daily">Daily Loop <small id="dailyKey"></small></button>
+  </div>
+  <button id="play" class="big">PLAY <kbd>Enter</kbd></button>
+  <p id="bestLine" class="best"></p>
+  <div class="how">
+    <div><b>Move</b> WASD / arrows &nbsp; <b>Aim</b> mouse &nbsp; <b>Fire</b> auto (or hold click) &nbsp; <b>Dash</b> Space / right-click</div>
+    <div>Survive 22 s → that run is recorded as an <em>echo</em>. Echoes replay your path and shoot with your gun.</div>
+    <div>Link them with <em>Tether Beams</em>, fire through them for <em>Resonance</em>. Wraiths hunt your echoes — protect your past.</div>
+  </div>
+  <div class="foot">
+    <button id="openSettings" class="link">Settings</button> ·
+    <button id="openCredits" class="link">Credits</button>
+  </div>
+</section>
+
+<section id="upgrade" class="screen">
+  <h2 id="upTitle">LOOP RECORDED</h2>
+  <p id="upSub" class="sub"></p>
+  <div id="cards" class="cards"></div>
+  <div class="upbar">
+    <button id="reroll" class="small">Reroll <kbd>R</kbd> <span id="rerollCost"></span></button>
+    <span id="bank" class="bank"></span>
+    <button id="mend" class="small">Mend +1 ♥ <kbd>H</kbd> <span id="mendCost"></span></button>
+  </div>
+  <div id="build" class="buildlist"></div>
+</section>
+
+<section id="pause" class="screen">
+  <h2>PAUSED</h2>
+  <div class="col">
+    <button id="resume" class="big">Resume <kbd>Esc</kbd></button>
+    <button id="restart" class="small">Restart run</button>
+    <button id="quit" class="small">Quit to title</button>
+  </div>
+  <div class="settings-inline"></div>
+</section>
+
+<section id="over" class="screen">
+  <h2 id="overTitle">LOOP BROKEN</h2>
+  <p id="overSub" class="sub"></p>
+  <div id="stats" class="stats"></div>
+  <p id="unlockLine" class="unlock"></p>
+  <div class="row">
+    <button id="retry" class="big">Again <kbd>Enter</kbd></button>
+    <button id="endless" class="big alt">Endless <kbd>E</kbd></button>
+    <button id="toTitle" class="small">Title</button>
+  </div>
+</section>
+
+<section id="settings" class="screen">
+  <h2>SETTINGS</h2>
+  <div class="settings-body">
+    <label>Master <input type="range" min="0" max="1" step="0.05" data-set="master"></label>
+    <label>Music <input type="range" min="0" max="1" step="0.05" data-set="music"></label>
+    <label>Effects <input type="range" min="0" max="1" step="0.05" data-set="sfx"></label>
+    <label class="chk"><input type="checkbox" data-set="autofire"> Auto-fire <kbd>F</kbd></label>
+    <label class="chk"><input type="checkbox" data-set="reduceShake"> Reduce screen shake</label>
+    <label class="chk"><input type="checkbox" data-set="muted"> Mute <kbd>M</kbd></label>
+  </div>
+  <button class="big closeOverlay">Done</button>
+</section>
+
+<section id="credits" class="screen">
+  <h2>CREDITS</h2>
+  <div class="creditsBody">
+    <p><b>Echo Loop</b> — design, code, art and music by Mohammad Hoque, made for OpenGame Game Jam #1 (Nov–Dec 2026).</p>
+    <p>All visuals are drawn in code at runtime (Canvas 2D). All music and sound effects are synthesized live with the Web Audio API. No external art, audio or fonts.</p>
+    <p>OpenGame SDK (Apache-2.0) is loaded only when hosted on OpenGame.</p>
+  </div>
+  <button class="big closeOverlay">Done</button>
+</section>
+
+<div id="hint"></div>
+<div id="toast"></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
