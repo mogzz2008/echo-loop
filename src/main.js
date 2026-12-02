@@ -43,10 +43,10 @@ if (hostedOnOpenGame) {
   document.head.appendChild(s);
 }
 function submitScore(sum) {
-  if (!og) return;
+  if (!og || sum.daily) return;
   try {
-    og.leaderboard(sum.daily ? 'daily_score' : 'score').submit(sum.score, sum.daily ? undefined : { mode: sum.core }).catch(() => {});
-    if (!sum.daily) og.leaderboard('waves').submit(sum.wave).catch(() => {});
+    og.leaderboard('score').submit(sum.score).catch(() => {});
+    og.leaderboard('waves').submit(sum.wave).catch(() => {});
   } catch {}
 }
 
@@ -283,7 +283,10 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 addEventListener('resize', () => R.resize());
 addEventListener('pointerdown', () => A.init(), { once: false });
 
+// ?autoplay lets the built-in autopilot play the real game (trailer capture and smoke tests).
+const AUTOPLAY = new URLSearchParams(location.search).has('autoplay');
 function readInput() {
+  if (AUTOPLAY && game) return botInput(game, 1);
   const k = (c) => keys.has(c);
   const mx = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
   const my = (k('KeyS') || k('ArrowDown') ? 1 : 0) - (k('KeyW') || k('ArrowUp') ? 1 : 0);
@@ -342,7 +345,7 @@ function tick(now) {
     }
     if (steps === 6) acc = 0;
     consume(g, true);
-    if (g.phase === 'upgrade' && upgradeAt && now >= upgradeAt) { upgradeAt = 0; openUpgrade(); }
+    if (g.phase === 'upgrade' && upgradeAt && now >= upgradeAt) { upgradeAt = 0; openUpgrade(); if (AUTOPLAY) setTimeout(() => { inputLockUntil = 0; pick(botChoose(g)); }, 1200); }
     if ((g.phase === 'dead' || g.phase === 'victory') && overAt && now >= overAt) { overAt = 0; openOver(g.phase === 'victory'); }
   }
   R.frame(g, state === 'play' ? dt : dt * 0.25, { reduceShake: save.settings.reduceShake });

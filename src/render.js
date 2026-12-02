@@ -41,9 +41,9 @@ export class Renderer {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     let w = Math.max(320, window.innerWidth), h = Math.max(240, window.innerHeight);
     let scale = dpr;
-    // keep the backbuffer under ~4.2 MP so ultrawide/QHD stay smooth
+    // keep the backbuffer under ~3.2 MP so ultrawide/QHD stay smooth on laptops
     const mp = w * h * scale * scale;
-    if (mp > 4.2e6) scale *= Math.sqrt(4.2e6 / mp);
+    if (mp > 3.2e6) scale *= Math.sqrt(3.2e6 / mp);
     this.c.width = Math.round(w * scale); this.c.height = Math.round(h * scale);
     this.c.style.width = w + 'px'; this.c.style.height = h + 'px';
     this.cssW = w; this.cssH = h; this.bufScale = scale;
@@ -166,6 +166,11 @@ export class Renderer {
           : ev.echoes ? `${ev.echoes} echo${ev.echoes > 1 ? 'es' : ''} fight beside you` : 'Survive 22 seconds. This run becomes your first echo.';
         this.setBanner(ev.boss ? 'BOSS' : `WAVE ${n}`, sub, ev.boss ? '#ff5c7a' : '#4ff6ff', 2.4);
         this.trail.length = 0;
+        for (const e of g.echoes) {
+          const col = echoColor(e.hue);
+          this.ring(e.x, e.y, col, 140, 14, 1.0, 3);
+          this.text(e.x, e.y - 34, `ECHO ${e.n}`, col, 15, 1.6);
+        }
         break;
       }
       case 'waveEnd': this.flash = 0.25; this.flashColor = '120,250,255'; this.warp(W / 2, H / 2, 600, 900); break;
@@ -207,6 +212,7 @@ export class Renderer {
     ctx.fillStyle = floor; ctx.fillRect(0, 0, W, H);
 
     ctx.globalCompositeOperation = 'lighter';
+    this.drawNebula(ctx, g);
     this.drawGrid(ctx, g);
     this.drawBorder(ctx, g);
     if (g.phase !== 'intro' || true) {
@@ -224,6 +230,7 @@ export class Renderer {
 
     // screen space
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (this.quality > 0.6 && !opts.noBloom) this.bloom(ctx, cw, ch);
     this.drawVignette(ctx);
     if (this.flash > 0) {
       ctx.fillStyle = `rgba(${this.flashColor},${Math.min(0.5, this.flash * 0.6)})`;
@@ -279,9 +286,22 @@ export class Renderer {
     }
   }
 
+  // Slow drifting colour clouds behind the grid; palette shifts with the wave and with bosses.
+  drawNebula(ctx, g) {
+    const t = this.time * 0.05;
+    const pal = g.boss ? ['#ff2a55', '#7a1bff', '#ff3df0'] : [['#1b5cff', '#00c2ff', '#7a1bff'], ['#00c2ff', '#00ff9d', '#1b5cff'], ['#7a1bff', '#ff3df0', '#1b5cff']][Math.floor((g.wave - 1) / 3) % 3];
+    ctx.globalAlpha = 0.13;
+    for (let i = 0; i < 5; i++) {
+      const x = W * (0.5 + 0.42 * Math.sin(t * (1 + i * 0.3) + i * 2.1)), y = H * (0.5 + 0.4 * Math.cos(t * (0.8 + i * 0.25) + i * 1.3));
+      const r = 380 + 120 * Math.sin(t * 2 + i);
+      ctx.drawImage(this.glow(pal[i % 3], 64), x - r, y - r, r * 2, r * 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   drawGrid(ctx, g) {
     const gs = this.gs, gc = this.gc, gr = this.gr;
-    const intensity = 0.12 + Math.min(0.12, g.echoes.length * 0.025);
+    const intensity = 0.15 + Math.min(0.12, g.echoes.length * 0.03);
     ctx.lineWidth = 1.2;
     ctx.strokeStyle = `rgba(70,120,255,${intensity})`;
     ctx.beginPath();
@@ -421,12 +441,12 @@ export class Renderer {
         }
       }
       const flick = 0.75 + Math.sin(this.time * 9 + e.n) * 0.12;
-      ctx.globalAlpha = 0.55 * flick;
-      ctx.drawImage(this.glow(hex, 32), e.x - 30, e.y - 30, 60, 60);
+      ctx.globalAlpha = 0.8 * flick;
+      ctx.drawImage(this.glow(hex, 32), e.x - 38, e.y - 38, 76, 76);
       ctx.globalAlpha = flick;
-      ctx.strokeStyle = col; ctx.lineWidth = 2.2;
-      this.shipPath(ctx, e.x, e.y, e.aim, 13); ctx.stroke();
-      ctx.globalAlpha = 0.25; ctx.fillStyle = col; ctx.fill();
+      ctx.strokeStyle = col; ctx.lineWidth = 2.6;
+      this.shipPath(ctx, e.x, e.y, e.aim, 14); ctx.stroke();
+      ctx.globalAlpha = 0.4; ctx.fillStyle = col; ctx.fill();
       ctx.globalAlpha = 0.9;
       ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textAlign = 'center';
       ctx.fillText(String(e.n), e.x, e.y - 22);
@@ -458,8 +478,8 @@ export class Renderer {
         continue;
       }
       const hit = e.flash > 0;
-      const glowR = e.r * (e.boss ? 3.2 : 2.6);
-      ctx.globalAlpha = e.type === 'wraith' ? 0.35 + 0.2 * Math.sin(t * 7 + e.id) : 0.55;
+      const glowR = e.r * (e.boss ? 3.4 : 3);
+      ctx.globalAlpha = e.type === 'wraith' ? 0.4 + 0.2 * Math.sin(t * 7 + e.id) : 0.75;
       ctx.drawImage(this.glow(col), e.x - glowR, e.y - glowR, glowR * 2, glowR * 2);
       ctx.globalAlpha = 1;
       ctx.strokeStyle = hit ? '#ffffff' : col;
@@ -633,6 +653,27 @@ export class Renderer {
       ctx.fillText(t.str, t.x, t.y);
     }
     ctx.globalAlpha = 1;
+  }
+
+  // Cheap bloom: downsample the frame twice (1/4 then 1/8) with smoothing and add it back.
+  // No ctx.filter, so it stays fast and light on integrated GPUs.
+  bloom(ctx, cw, ch) {
+    const w1 = Math.max(1, Math.ceil(cw / 4)), h1 = Math.max(1, Math.ceil(ch / 4));
+    const w2 = Math.max(1, Math.ceil(cw / 10)), h2 = Math.max(1, Math.ceil(ch / 10));
+    if (!this.b1 || this.b1.width !== w1 || this.b1.height !== h1) {
+      this.b1 = document.createElement('canvas'); this.b1.width = w1; this.b1.height = h1; this.b1x = this.b1.getContext('2d');
+      this.b2 = document.createElement('canvas'); this.b2.width = w2; this.b2.height = h2; this.b2x = this.b2.getContext('2d');
+    }
+    this.b1x.globalCompositeOperation = 'copy'; this.b1x.imageSmoothingQuality = 'high';
+    this.b1x.drawImage(this.c, 0, 0, w1, h1);
+    this.b2x.globalCompositeOperation = 'copy'; this.b2x.imageSmoothingQuality = 'high';
+    this.b2x.drawImage(this.b1, 0, 0, w2, h2);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.imageSmoothingQuality = 'high';
+    ctx.globalAlpha = 0.16; ctx.drawImage(this.b1, 0, 0, cw, ch);
+    ctx.globalAlpha = 0.5; ctx.drawImage(this.b2, 0, 0, cw, ch);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
   }
 
   drawVignette(ctx) {

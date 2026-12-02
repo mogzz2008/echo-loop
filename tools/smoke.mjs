@@ -3,6 +3,7 @@
 import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import { waitForMemory } from './memguard.mjs';
 
 const ROOT = process.argv[2] || '.';
 const PORT = 8137 + Math.floor(Math.random() * 500);
@@ -12,6 +13,7 @@ fs.mkdirSync('shots', { recursive: true });
 const errors = [];
 let ok = true;
 const check = (cond, msg) => { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!cond) ok = false; };
+await waitForMemory(+(process.env.MIN_MEM_MB || 3000));
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--use-gl=angle', '--enable-gpu-rasterization'] });
 try {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });

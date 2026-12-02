@@ -1,0 +1,4 @@
+vendor/opengame.js is the unmodified browser build (dist/opengame.js) of @opengamehq/sdk 0.5.1,
+copyright OpenGame (Vesper Tech, Inc.), licensed under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0
+It is loaded only when the game runs on OpenGame (opengame.gg / opengame.io) or with ?og in the URL.

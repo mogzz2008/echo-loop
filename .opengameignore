@@ -1,0 +1,5 @@
+tests/
+tools/
+shots/
+node_modules/
+*.md

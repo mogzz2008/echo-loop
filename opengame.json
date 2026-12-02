@@ -1,0 +1,13 @@
+{
+  "title": "Echo Loop",
+  "tagline": "Every wave you survive becomes a ghost that replays your exact moves — and fights beside you.",
+  "description": "A neon twin-stick survival game about fighting alongside your past. Survive a 22-second wave and that run is recorded as an echo: a ghost that replays your exact path and fires your gun in every wave after. Link echoes with tether beams, fire through them for resonance, and protect them from Wraiths that erase your past. 19 upgrades, 3 cores, 8 enemy types, 2 bosses, Daily Loop and Endless. Music gains a layer for every echo alive.",
+  "genre": "shooter-survival",
+  "kind": "game",
+  "build": { "command": "npm run build", "output": "dist" },
+  "controls": ["keyboard", "mouse"],
+  "leaderboards": [
+    { "key": "score", "order": "desc", "label": "High score", "min": 0, "max": 5000000 },
+    { "key": "waves", "order": "desc", "label": "Furthest wave", "min": 1, "max": 200 }
+  ]
+}

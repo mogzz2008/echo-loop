@@ -9,13 +9,13 @@ export const REC_LEN = Math.ceil(WAVE_TIME / DT);
 export { WAVE_TIME, FINAL_WAVE };
 
 export const ENEMY = {
-  drifter: { hp: 3, r: 15, speed: 112, score: 10, shard: 1 },
-  dart: { hp: 2.4, r: 13, speed: 70, score: 15, shard: 1 },
+  drifter: { hp: 4, r: 15, speed: 118, score: 10, shard: 1 },
+  dart: { hp: 3, r: 13, speed: 70, score: 15, shard: 1 },
   splitter: { hp: 9, r: 22, speed: 72, score: 25, shard: 2 },
   mini: { hp: 1.3, r: 9, speed: 175, score: 5, shard: 0 },
-  wraith: { hp: 6, r: 16, speed: 128, score: 30, shard: 2 },
-  spitter: { hp: 7, r: 17, speed: 95, score: 30, shard: 2 },
-  bulwark: { hp: 24, r: 26, speed: 58, score: 60, shard: 4 },
+  wraith: { hp: 7, r: 16, speed: 128, score: 30, shard: 2 },
+  spitter: { hp: 9, r: 17, speed: 95, score: 30, shard: 2 },
+  bulwark: { hp: 30, r: 26, speed: 58, score: 60, shard: 4 },
   orb: { hp: 6, r: 13, speed: 0, score: 20, shard: 1 },
   warden: { hp: 210, r: 56, speed: 70, score: 1500, shard: 30 },
   paradox: { hp: 400, r: 60, speed: 90, score: 4000, shard: 60 },
@@ -311,7 +311,7 @@ export class Game {
   makeEnemy(type, x, y, spawnT = 0.7) {
     const d = ENEMY[type];
     const hp = d.hp * hpScale(this.wave) * (this.daily ? 1.05 : 1);
-    const e = { id: this.nextId++, type, x, y, vx: 0, vy: 0, r: d.r, hp, maxHp: hp, speed: d.speed * (1 + Math.min(0.25, this.wave * 0.012)),
+    const e = { id: this.nextId++, type, x, y, vx: 0, vy: 0, r: d.r, hp, maxHp: hp, speed: d.speed * (1.08 + Math.min(0.3, this.wave * 0.02)),
       spawnT, t: this.rng.next() * 10, state: 0, stateT: 0, flash: 0, face: 0, boss: false, dead: false, tetherFx: 0 };
     this.enemies.push(e);
     return e;
@@ -338,7 +338,7 @@ export class Game {
 
   spawnBoss(kind) {
     const b = this.makeEnemy(kind, W / 2, 150, 1.6);
-    b.boss = true; b.phase = 1; b.orbsAlive = 0; b.exposedT = 0; b.fireT = 2; b.subT = 4; b.angle = 0; b.tpT = 4;
+    b.boss = true; b.phase = 1; b.orbsAlive = 0; b.exposedT = 0; b.fireT = 0.6; b.subT = 4; b.angle = 0; b.tpT = 4;
     this.boss = b;
     if (kind === 'warden') this.spawnOrbs(b);
     this.emit('bossSpawn', { kind, x: b.x, y: b.y });
@@ -411,7 +411,7 @@ export class Game {
             const a = Math.atan2(dyp, dxp);
             for (const off of [-0.18, 0, 0.18]) this.enemyShot(e.x, e.y, a + off, 250);
             this.emit('spit', { x: e.x, y: e.y });
-            e.state = 0; e.stateT = 2.1 + this.rng.next() * 1.2;
+            e.state = 0; e.stateT = 1.6 + this.rng.next() * 1.0;
           }
           break;
         }
@@ -559,7 +559,7 @@ export class Game {
 
   hurtPlayer(fx, fy) {
     const p = this.player, s = this.stats;
-    p.hp -= 1; p.inv = 1.3; this.hitstop = 0.09;
+    p.hp -= 1; p.inv = 1.1; this.hitstop = 0.09;
     const a = Math.atan2(p.y - fy, p.x - fx);
     p.vx = Math.cos(a) * 520; p.vy = Math.sin(a) * 520;
     if (this.combo >= 6) this.emit('comboEnd', { combo: this.combo });

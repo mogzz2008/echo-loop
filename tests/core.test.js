@@ -195,14 +195,15 @@ test('warden shield opens after 4 orbs break, then regrows', () => {
   assert.equal(b.orbsAlive, 6);
 });
 
-test('balance: autopilot clears wave 4 on every seed and usually wins (pulse)', () => {
-  let wins = 0;
-  for (let s = 1; s <= 6; s++) {
+test('balance: a strong autopilot usually reaches the late game and sometimes wins (pulse)', () => {
+  let late = 0, wins = 0;
+  for (let s = 1; s <= 8; s++) {
     const g = runBot(Game, { seed: s * 101 }, 900);
-    assert.ok(g.wave >= 4, `seed ${s} died on wave ${g.wave}`);
+    if (g.wave >= 6) late++;
     if (g.phase === 'victory') wins++;
   }
-  assert.ok(wins >= 3, `wins ${wins}/6`);
+  assert.ok(late >= 5, `reached wave 6 in ${late}/8`);
+  assert.ok(wins >= 1 && wins <= 7, `wins ${wins}/8 (should be possible but not guaranteed)`);
 });
 
 test('a long run keeps entity counts bounded (no leaks)', () => {

@@ -14,14 +14,18 @@ export function botInput(g, skill = 1) {
   let ax = W / 2, ay = H / 2;
   if (tgt) {
     const d = Math.sqrt(bd), lead = d / g.stats.bulletSpeed;
-    ax = tgt.x + tgt.vx * lead; ay = tgt.y + tgt.vy * lead;
+    ax = tgt.x + tgt.vx * lead * skill; ay = tgt.y + tgt.vy * lead * skill;
+    if (skill < 1) { // sloppy human-ish aim: wobble around the target
+      const err = (1 - skill) * 0.5 * Math.sin(g.time * 3.1 + p.x * 0.01), a = Math.atan2(ay - p.y, ax - p.x) + err, d = Math.sqrt(bd);
+      ax = p.x + Math.cos(a) * d; ay = p.y + Math.sin(a) * d;
+    }
   }
   // steering: flee enemies and bullets, orbit the arena centre
   let mx = 0, my = 0, danger = 0;
   for (const e of g.enemies) {
     const dx = p.x - e.x, dy = p.y - e.y, d2 = dx * dx + dy * dy + 1;
     const rr = (e.r + 120) ** 2;
-    if (d2 < rr * 4) { const w = rr / d2; mx += dx * w / 60; my += dy * w / 60; }
+    if (d2 < rr * 4 * skill) { const w = rr / d2; mx += dx * w / 60; my += dy * w / 60; }
   }
   for (const b of g.ebullets) {
     const dx = p.x - b.x, dy = p.y - b.y, d2 = dx * dx + dy * dy + 1;
@@ -29,7 +33,7 @@ export function botInput(g, skill = 1) {
       // dodge perpendicular to bullet velocity
       const vl = Math.hypot(b.vx, b.vy) || 1;
       const side = Math.sign(dx * -b.vy / vl + dy * b.vx / vl) || 1;
-      mx += -b.vy / vl * side * 3000 / d2 * 40; my += b.vx / vl * side * 3000 / d2 * 40;
+      mx += -b.vy / vl * side * 3000 / d2 * 40 * skill; my += b.vx / vl * side * 3000 / d2 * 40 * skill;
       if (d2 < 45 * 45) danger++;
     }
   }
