@@ -388,6 +388,36 @@ function tick(now) {
 applySettings();
 syncSettings();
 toTitle();
-requestAnimationFrame((t) => { last = t; tick(t); });
+const CAPTURE = new URLSearchParams(location.search).has('capture');
+if (!CAPTURE) requestAnimationFrame((t) => { last = t; tick(t); });
+// ?capture: deterministic frame-stepped mode for the trailer. The bot plays; frames advance only when asked.
+if (CAPTURE) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('show'));
+  const st = document.createElement('style'); st.textContent = '.screen,#hint,#toast{display:none!important}'; document.head.appendChild(st);
+  const cap = { frame: 0, timeline: [] };
+  const run = (g, render) => {
+    if (g.phase === 'upgrade') g.choose(botChoose(g));
+    g.update(DT, botInput(g, 1));
+    if (g.player.hp < 3) g.player.hp = 3;
+    for (const ev of g.events) {
+      if (render) {
+        const t = cap.frame * DT;
+        cap.timeline.push({ t, ev: JSON.parse(JSON.stringify(ev)) });
+        if (ev.type === 'waveStart') { cap.timeline.push({ t, music: [ev.boss ? 'boss' : 'game', ev.echoes] }); if (ev.echoes) cap.timeline.push({ t: t + 0.25, ev: { type: 'echoJoin' } }); }
+      }
+      R.handle(ev, g);
+    }
+    g.events.length = 0;
+  };
+  window.__cap = {
+    start(seed) { game = new Game({ seed }); state = 'play'; cap.frame = 0; cap.timeline = [{ t: 0, music: ['game', 0] }]; },
+    // fast-forward (no rendering) until a wave is live, auto-picking upgrades
+    ff(wave, extraSec = 0) { const g = game; let n = 0; while (!(g.wave >= wave && g.phase === 'wave') && n < 60 * 600) { run(g, false); n++; } for (let k = 0; k < extraSec * 60; k++) run(g, false); return { wave: g.wave, echoes: g.echoes.length, phase: g.phase, boss: g.boss && g.boss.type }; },
+    step() { run(game, true); R.frame(game, DT, {}); cap.frame++; },
+    setBoss(f) { if (game.boss) game.boss.hp = game.boss.maxHp * f; },
+    info() { const g = game; return { wave: g.wave, phase: g.phase, echoes: g.echoes.length, boss: g.boss && g.boss.type, enemies: g.enemies.length }; },
+    async audio(dur) { const pcm = await A.renderOffline(cap.timeline, dur); const u8 = new Uint8Array(pcm.buffer); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); },
+  };
+}
 // test/automation hook (read-only snapshot)
 window.__echo = { get state() { return state; }, get game() { return game; }, startRun, pick, fps: () => fpsAvg, R };

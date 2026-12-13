@@ -14,11 +14,12 @@ export class Audio {
     this.bpm = 124;
   }
 
-  init() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+  now() { return this._t != null ? this._t : this.ctx.currentTime; }
+  init(offline) {
+    if (this.ctx && !offline) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    const c = this.ctx = new AC();
+    if (!AC && !offline) return;
+    const c = this.ctx = offline || new AC();
     this.master = c.createGain();
     const comp = c.createDynamicsCompressor();
     comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
@@ -39,7 +40,7 @@ export class Audio {
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.applyVolume();
     this.nextT = c.currentTime + 0.1;
-    this.timer = setInterval(() => this.schedule(), 25);
+    if (!offline) this.timer = setInterval(() => this.schedule(), 25);
   }
 
   applyVolume() {
@@ -54,11 +55,31 @@ export class Audio {
 
   setMusic(mode, layers = this.layers) {
     this.mode = mode; this.layers = layers;
-    if (this.ctx) this.delaySend.gain.setTargetAtTime(0.15 + Math.min(4, layers) * 0.08, this.ctx.currentTime, 0.3);
+    if (this.ctx) this.delaySend.gain.setTargetAtTime(0.15 + Math.min(4, layers) * 0.08, this.now(), 0.3);
   }
   setMuffle(on) {
     this.muffled = on;
     if (this.ctx) this.musicFilter.frequency.setTargetAtTime(on ? 700 : 18000, this.ctx.currentTime, 0.15);
+  }
+
+  // Deterministic offline render for trailers: timeline = [{t, ev} | {t, music: [mode, layers]}].
+  async renderOffline(timeline, dur, sr = 48000) {
+    const oc = new OfflineAudioContext(2, Math.ceil(dur * sr), sr);
+    this.enabled = true; this.init(oc);
+    const stepDur = 60 / this.bpm / 4; let step = 0, nt = 0.05, i = 0;
+    const tl = timeline.slice().sort((a, b) => a.t - b.t);
+    while (nt < dur || i < tl.length) {
+      if (i < tl.length && (tl[i].t <= nt || nt >= dur)) {
+        const it = tl[i++]; this._t = it.t;
+        if (it.music) this.setMusic(it.music[0], it.music[1]); else if (it.t < dur - 0.05) this.play(it.ev);
+      } else { this._t = nt; this.playStep(step, nt); step = (step + 1) % 256; nt += stepDur; }
+    }
+    this._t = null;
+    const buf = await oc.startRendering();
+    const L = buf.getChannelData(0), R = buf.getChannelData(1), n = L.length;
+    const out = new Int16Array(n * 2);
+    for (let k = 0; k < n; k++) { out[2 * k] = Math.max(-1, Math.min(1, L[k])) * 32767; out[2 * k + 1] = Math.max(-1, Math.min(1, R[k])) * 32767; }
+    return out;
   }
 
   // ---------- music ----------
@@ -166,14 +187,14 @@ export class Audio {
 
   // ---------- sfx ----------
   ok(key, gap) {
-    const now = this.ctx.currentTime;
+    const now = this.now();
     if (this.last[key] && now - this.last[key] < gap) return false;
     this.last[key] = now; return true;
   }
   play(ev) {
     const c = this.ctx;
     if (!c || c.state !== 'running') return;
-    const t = c.currentTime + 0.005;
+    const t = this.now() + 0.005;
     switch (ev.type) {
       case 'shoot':
         if (ev.owner === 'p') { if (!this.ok('shoot', 0.05)) return; const o = this.osc('square', 880 + Math.random() * 120, t, 0.06, 0.05); o.frequency.exponentialRampToValueAtTime(300, t + 0.06); }
