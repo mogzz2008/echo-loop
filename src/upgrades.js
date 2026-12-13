@@ -23,7 +23,8 @@ export function baseStats(coreId = 'pulse') {
   return {
     fireRate: 6, dmg: 1, shots: 1, spread: 0.08, pierce: 0, bulletSpeed: 900, range: 0.85, bulletSize: 5,
     bounce: 0, tether: 0, chain: 0, resonance: 0, maxEchoes: 3, echoPower: 0.6, echoFireMult: 1,
-    dashTrail: 0, magnet: 90, maxHp: 5, nova: 0, homing: 0, timeBrake: 0, moveSpeed: 330, crit: 0.05,
+    dashTrail: 0, magnet: 90, maxHp: 6, nova: 0, homing: 0, timeBrake: 0, moveSpeed: 330, crit: 0.05,
+    synchrony: 0, martyr: 0, aegis: 0, decoy: 0, quickRewind: 0,
     ...core.stats,
   };
 }
@@ -59,7 +60,17 @@ export const UPGRADES = [
     text: () => 'Echo shots +35% damage, +20% fire rate', apply: s => { s.echoPower *= 1.35; s.echoFireMult *= 1.2; } },
   { id: 'nova', name: 'Loop Nova', tag: 'echo', rarity: 'rare', max: 3, icon: 'nova',
     text: l => l === 0 ? 'You and every echo pulse a shockwave every 5s' : 'Nova pulses faster and harder', apply: s => { s.nova += 1; } },
+  { id: 'synchrony', name: 'Synchrony', tag: 'echo', rarity: 'rare', max: 2, icon: 'synchrony',
+    text: () => 'Fly close to an echo: you both hit +40% harder', apply: s => { s.synchrony += 1; } },
+  { id: 'aegis', name: 'Echo Aegis', tag: 'echo', rarity: 'epic', max: 2, icon: 'aegis',
+    text: l => l === 0 ? 'Echoes absorb enemy bullets' : 'Absorbed bullets fire back, 2.6x faster', apply: s => { s.aegis += 1; } },
+  { id: 'martyr', name: 'Last Words', tag: 'echo', rarity: 'common', max: 2, icon: 'martyr',
+    text: () => 'An erased echo detonates in a huge blast', apply: s => { s.martyr += 1; } },
+  { id: 'decoy', name: 'Decoy Loop', tag: 'echo', rarity: 'rare', max: 1, icon: 'decoy',
+    text: () => 'Drifters chase whichever is closer: you or an echo', apply: s => { s.decoy += 1; } },
 
+  { id: 'quickrewind', name: 'Paradox Engine', tag: 'body', rarity: 'rare', max: 2, icon: 'quickrewind',
+    text: () => 'Rewind recharges 30% faster and leaves a bigger blast', apply: s => { s.quickRewind += 1; } },
   { id: 'vital', name: 'Vital Core', tag: 'body', rarity: 'common', max: 3, icon: 'vital',
     text: () => '+1 max heart and heal 1', apply: s => { s.maxHp += 1; } , heal: 1 },
   { id: 'magnet', name: 'Shard Magnet', tag: 'body', rarity: 'common', max: 3, icon: 'magnet',

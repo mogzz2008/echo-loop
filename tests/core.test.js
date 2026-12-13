@@ -27,12 +27,13 @@ test('daily seed is stable for a date and differs across dates', () => {
   assert.notEqual(d1.seed, d3.seed);
 });
 
-test('waves: bosses on 5 and 10, budgets grow, schedule sorted', () => {
-  assert.ok(isBossWave(5) && isBossWave(10) && !isBossWave(4));
-  assert.equal(bossFor(5), 'warden');
-  assert.equal(bossFor(10), 'paradox');
+test('waves: bosses on 4, 8 and 12, budgets grow, schedule sorted', () => {
+  assert.ok(isBossWave(4) && isBossWave(8) && isBossWave(12) && !isBossWave(5));
+  assert.equal(bossFor(4), 'warden');
+  assert.equal(bossFor(8), 'paradox');
+  assert.equal(bossFor(12), 'archivist');
   const count = n => buildWave(n, new RNG(7)).spawns.reduce((s, p) => s + p.count, 0);
-  assert.ok(count(8) > count(2), 'later waves spawn more');
+  assert.ok(count(7) > count(2), 'later waves spawn more');
   const w = buildWave(3, new RNG(1));
   for (let i = 1; i < w.spawns.length; i++) assert.ok(w.spawns[i].t >= w.spawns[i - 1].t);
   assert.ok(w.spawns[0].t < 1, 'action starts within the first second');
@@ -86,17 +87,18 @@ test('a wave records the player path and becomes an echo that replays it exactly
 test('echo slots are capped and the oldest fades', () => {
   const g = new Game({ seed: 3 });
   g.player.hp = 999;
-  for (let w = 0; w < 4; w++) {
+  g.stats.maxEchoes = 2;
+  for (let w = 0; w < 3; w++) {
     stepUntil(g, gg => gg.phase === 'wave');
     g.waveT = WAVE_TIME - 0.05;
     stepUntil(g, gg => gg.phase === 'upgrade');
     assert.equal(g.phase, 'upgrade');
-    const nonEcho = g.offer.findIndex(id => id !== 'persist');
+    const nonEcho = g.offer.findIndex(id => id !== 'persist' && id !== 'vital');
     g.choose(Math.max(0, nonEcho));
   }
-  assert.equal(g.echoesMade, 4);
-  assert.equal(g.echoes.length, Math.min(4, g.stats.maxEchoes));
-  assert.equal(g.echoes[0].n, 4, 'newest first');
+  assert.equal(g.echoesMade, 3);
+  assert.equal(g.echoes.length, 2, 'oldest faded');
+  assert.equal(g.echoes[0].n, 3, 'newest first');
 });
 
 test('player shots damage and kill enemies, kills drop shards and score', () => {
@@ -181,7 +183,7 @@ test('resonance: a shot through an echo splits', () => {
 test('warden shield opens after 4 orbs break, then regrows', () => {
   const g = new Game({ seed: 12 });
   g.player.hp = 999;
-  g.startWave(5);
+  g.startWave(4);
   stepUntil(g, gg => gg.boss && gg.boss.spawnT <= 0 && gg.boss.orbsAlive === 6, idle, 600);
   const b = g.boss;
   g.update(DT, idle);
@@ -214,4 +216,49 @@ test('a long run keeps entity counts bounded (no leaks)', () => {
 
 test('angDiff wraps', () => {
   assert.ok(Math.abs(angDiff(Math.PI - 0.1, -Math.PI + 0.1) + 0.2) < 1e-9);
+});
+
+test('rewind snaps the player back ~2s, sets cooldown and leaves a blast', () => {
+  const g = new Game({ seed: 5 });
+  stepUntil(g, (g) => g.phase === 'wave');
+  g.queue = []; g.enemies = [];
+  const x0 = g.player.x;
+  stepUntil(g, () => false, { ...idle, mx: 1 }, 120);
+  assert.ok(g.player.x > x0 + 100);
+  const en = g.makeEnemy('bulwark', g.player.x + 30, g.player.y, 0);
+  const hp0 = en.hp, evs = [];
+  g.update(DT, { ...idle, rewind: true });
+  evs.push(...g.events);
+  assert.ok(Math.abs(g.player.x - x0) < 40, `rewound to ${g.player.x} vs ${x0}`);
+  assert.ok(g.player.rewindCd > 7);
+  assert.ok(evs.some(e => e.type === 'rewind'));
+  assert.ok(en.hp < hp0 || en.dead);
+});
+
+test('bomber arms next to the player and its blast hurts', () => {
+  const g = new Game({ seed: 6 });
+  stepUntil(g, (g) => g.phase === 'wave');
+  g.queue = []; g.enemies = []; g.player.inv = 0;
+  (g.makeEnemy('bomber', g.player.x + 70, g.player.y, 0));
+  const hp0 = g.player.hp;
+  let armed = false, boom = false;
+  for (let i = 0; i < 120; i++) { g.update(DT, idle); for (const e of g.events) { if (e.type === 'bombArm') armed = true; if (e.type === 'explode') boom = true; } g.events.length = 0; }
+  assert.ok(armed && boom);
+  assert.ok(g.player.hp < hp0);
+});
+
+test('archivist spawns on wave 12, gains a history ghost in phase 2', () => {
+  const g = new Game({ seed: 7 });
+  g.startWave(12);
+  assert.ok(stepUntil(g, (g) => g.boss && g.boss.type === 'archivist', idle, 60 * 10));
+  g.player.inv = 999;
+  g.boss.hp = g.boss.maxHp * 0.6;
+  stepUntil(g, () => false, idle, 180);
+  assert.ok(g.ghost, 'ghost exists');
+  assert.ok(g.beams.length >= 2);
+});
+
+test('new echo upgrades exist and stack within limits', () => {
+  for (const id of ['synchrony', 'aegis', 'martyr', 'decoy', 'quickrewind']) assert.ok(UPGRADES.find(u => u.id === id), id);
+  assert.ok(UPGRADES.length >= 24);
 });

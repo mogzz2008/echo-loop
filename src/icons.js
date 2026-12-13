@@ -20,4 +20,9 @@ export const ICONS = {
   speed: S('<path d="M6 40h14M10 30h14"/><path d="M28 46l26-14-26-14 6 14z"/>'),
   dashtrail: S('<path d="M50 32l-12-8v16z" fill="currentColor"/><path d="M6 32h28" stroke-dasharray="4 5"/><path d="M12 22c4 4 4 16 0 20M22 24c3 3 3 13 0 16"/>'),
   brake: S('<circle cx="32" cy="34" r="20"/><path d="M32 34V22M32 34l8 6"/><path d="M26 8h12M32 8v6"/>'),
+  synchrony: S('<path d="M14 40l12-8-12-8z"/><path d="M34 40l12-8-12-8z" opacity=".5"/><path d="M8 50h48" stroke-dasharray="3 5"/>'),
+  aegis: S('<path d="M32 6l20 8v14c0 14-9 24-20 30C21 52 12 42 12 28V14z"/><circle cx="32" cy="28" r="5" fill="currentColor"/>'),
+  martyr: S('<circle cx="32" cy="34" r="10"/><path d="M32 6v10M32 52v8M6 34h10M48 34h10M14 16l7 7M50 16l-7 7M14 52l7-7M50 52l-7-7"/>'),
+  decoy: S('<path d="M18 40l10-6-10-6z"/><path d="M40 40l10-6-10-6z" opacity=".45"/><path d="M8 16l8 8M22 12l2 10M56 16l-8 8"/>'),
+  quickrewind: S('<path d="M50 32a18 18 0 11-6-13"/><path d="M46 8v12H34"/><path d="M32 22v10l7 5"/>'),
 };

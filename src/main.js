@@ -249,6 +249,8 @@ addEventListener('keydown', (e) => {
   const k = e.code;
   if (state === 'play') {
     if (k === 'Space' || k === 'ShiftLeft' || k === 'ShiftRight') dashQueued = true;
+    if (k === 'KeyQ' || k === 'KeyE') rewindQueued = true;
+    if (k === 'KeyR' && !e.repeat) restartHoldAt = performance.now();
     if (k === 'Escape' || k === 'KeyP') pauseGame();
   } else if (state === 'pause') {
     if (k === 'Escape' || k === 'KeyP') resumeGame();
@@ -269,14 +271,29 @@ addEventListener('keydown', (e) => {
   if (k === 'KeyM') { save.settings.muted = !save.settings.muted; applySettings(); persist(); toast(save.settings.muted ? 'Sound off' : 'Sound on'); }
   if (k === 'KeyF') { save.settings.autofire = !save.settings.autofire; persist(); toast('Auto-fire ' + (save.settings.autofire ? 'ON' : 'OFF — hold left click to fire')); }
 });
-addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyR') restartHoldAt = 0; });
+let rewindQueued = false, restartHoldAt = 0;
+// gamepad: left stick move, right stick aim, RT fire, A/RB dash, LB/X rewind, Start pause
+const pad = { prev: [], active: false };
+function readPad() {
+  const gp = navigator.getGamepads ? [...navigator.getGamepads()].find(Boolean) : null;
+  if (!gp) return null;
+  const b = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed), edge = (i) => b(i) && !pad.prev[i];
+  const dz = (v) => Math.abs(v) < 0.2 ? 0 : v;
+  const out = { mx: dz(gp.axes[0] || 0), my: dz(gp.axes[1] || 0), rx: dz(gp.axes[2] || 0), ry: dz(gp.axes[3] || 0),
+    fire: b(7) || b(5), dash: edge(0) || edge(5), rewind: edge(4) || edge(2), start: edge(9), a: edge(0), b1: edge(1), x: edge(2), y: edge(3) };
+  if (out.mx || out.my || out.rx || out.ry || gp.buttons.some(x => x.pressed)) pad.active = true;
+  pad.prev = gp.buttons.map(x => x.pressed);
+  return out;
+}
 addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
 canvas.addEventListener('mousedown', (e) => {
   A.init();
   if (e.button === 0) mouse.down = true;
   if (e.button === 2) { mouse.right = true; if (state === 'play') dashQueued = true; }
+  if (e.button === 1) { e.preventDefault(); mouse.middle = true; }
 });
-addEventListener('mouseup', (e) => { if (e.button === 0) mouse.down = false; if (e.button === 2) mouse.right = false; });
+addEventListener('mouseup', (e) => { if (e.button === 0) mouse.down = false; if (e.button === 2) mouse.right = false; if (e.button === 1) mouse.middle = false; });
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('blur', () => { keys.clear(); mouse.down = false; pauseGame(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
@@ -292,8 +309,16 @@ function readInput() {
   const my = (k('KeyS') || k('ArrowDown') ? 1 : 0) - (k('KeyW') || k('ArrowUp') ? 1 : 0);
   const [ax, ay] = R.toWorld(mouse.x, mouse.y);
   const locked = performance.now() < inputLockUntil;
-  const inp = { mx, my, ax, ay, fire: !locked && (save.settings.autofire || mouse.down), dash: dashQueued };
-  dashQueued = false;
+  const inp = { mx, my, ax, ay, fire: !locked && (save.settings.autofire || mouse.down), dash: dashQueued, rewind: rewindQueued || mouse.middle };
+  dashQueued = false; rewindQueued = false;
+  const gp = readPad();
+  if (gp && game) {
+    if (gp.mx || gp.my) { inp.mx = gp.mx; inp.my = gp.my; }
+    if (gp.rx || gp.ry) { const p = game.player; inp.ax = p.x + gp.rx * 200; inp.ay = p.y + gp.ry * 200; }
+    if (gp.fire) inp.fire = !locked; inp.dash = inp.dash || gp.dash; inp.rewind = inp.rewind || gp.rewind;
+    if (gp.start) pauseGame();
+  }
+  if (restartHoldAt && performance.now() - restartHoldAt > 600 && state === 'play') { restartHoldAt = 0; startRun(); }
   return inp;
 }
 
@@ -310,7 +335,7 @@ function consume(g, withAudio) {
     }
     if (ev.type === 'waveEnd') upgradeAt = performance.now() + 900;
     if (ev.type === 'victory') overAt = performance.now() + 1800;
-    if (ev.type === 'death') overAt = performance.now() + 1500;
+    if (ev.type === 'death') overAt = performance.now() + 1100;
     if (ev.type === 'echoLost') hint(`A Wraith erased Echo ${ev.n}. Shoot Wraiths before they reach your echoes.`, 3500);
   }
   g.events.length = 0;
@@ -323,6 +348,14 @@ function tick(now) {
   fpsAvg = fpsAvg * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
   // adaptive quality: thin particles if the machine struggles
   if (fpsAvg < 45) { lowFrames++; if (lowFrames > 120) R.quality = Math.max(0.35, R.quality - 0.15), lowFrames = 0; } else lowFrames = 0;
+  if (state !== 'play') {
+    const gp = readPad();
+    if (gp) {
+      if ((state === 'title' || (state === 'over' && performance.now() >= inputLockUntil)) && (gp.a || gp.start)) startRun();
+      else if (state === 'upgrade') { if (gp.x) pick(0); else if (gp.a) pick(1); else if (gp.b1) pick(2); else if (gp.y) $('#reroll').click(); }
+      else if (state === 'pause' && (gp.start || gp.a)) resumeGame();
+    }
+  }
 
   if (state === 'title' || (state === 'over' && !game)) {
     if (attract) {
@@ -357,4 +390,4 @@ syncSettings();
 toTitle();
 requestAnimationFrame((t) => { last = t; tick(t); });
 // test/automation hook (read-only snapshot)
-window.__echo = { get state() { return state; }, get game() { return game; }, startRun, pick, fps: () => fpsAvg };
+window.__echo = { get state() { return state; }, get game() { return game; }, startRun, pick, fps: () => fpsAvg, R };

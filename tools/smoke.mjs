@@ -14,7 +14,7 @@ const errors = [];
 let ok = true;
 const check = (cond, msg) => { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!cond) ok = false; };
 await waitForMemory(+(process.env.MIN_MEM_MB || 3000));
-const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--use-gl=angle', '--enable-gpu-rasterization'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, headless: true, args: ['--autoplay-policy=no-user-gesture-required', '--use-gl=angle', '--enable-gpu-rasterization'] });
 try {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));

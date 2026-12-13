@@ -3,6 +3,7 @@
 import { RNG } from './rng.js';
 import { baseStats, rollOffer, applyUpgrade, upgradeById } from './upgrades.js';
 import { buildWave, WAVE_TIME, FINAL_WAVE, hpScale, isBossWave } from './waves.js';
+export const HIST = 150; // 2.5 s of player positions for Rewind and the Archivist's shadow
 
 export const W = 1600, H = 900, DT = 1 / 60;
 export const REC_LEN = Math.ceil(WAVE_TIME / DT);
@@ -17,8 +18,11 @@ export const ENEMY = {
   spitter: { hp: 9, r: 17, speed: 95, score: 30, shard: 2 },
   bulwark: { hp: 30, r: 26, speed: 58, score: 60, shard: 4 },
   orb: { hp: 6, r: 13, speed: 0, score: 20, shard: 1 },
-  warden: { hp: 210, r: 56, speed: 70, score: 1500, shard: 30 },
-  paradox: { hp: 400, r: 60, speed: 90, score: 4000, shard: 60 },
+  bomber: { hp: 3, r: 14, speed: 150, score: 20, shard: 1 },
+  sniper: { hp: 9, r: 16, speed: 80, score: 40, shard: 3 },
+  warden: { hp: 200, r: 56, speed: 70, score: 1500, shard: 30 },
+  paradox: { hp: 330, r: 60, speed: 90, score: 4000, shard: 60 },
+  archivist: { hp: 430, r: 64, speed: 0, score: 9000, shard: 80 },
 };
 
 const PLAYER_R = 13, PLAYER_HIT_R = 9;
@@ -31,7 +35,10 @@ export class Game {
     this.stats = baseStats(core);
     this.levels = {};
     this.player = { x: W / 2, y: H / 2, vx: 0, vy: 0, r: PLAYER_R, hp: this.stats.maxHp, aim: 0, fireCd: 0,
-      inv: 0, dashT: 0, dashCd: 0, dashDx: 1, dashDy: 0, novaT: 2, firing: false };
+      inv: 0, dashT: 0, dashCd: 0, dashDx: 1, dashDy: 0, novaT: 2, firing: false, rewindCd: 0 };
+    this.hx = new Float32Array(HIST); this.hy = new Float32Array(HIST); this.hi = 0; this.hn = 0;
+    this.feats = { resonates: 0, tetherKills: 0, rewinds: 0, bombKills: 0, wavesNoHit: 0, hitThisWave: false, absorbed: 0, maxEchoes: 0 };
+    this.beams = []; this.ghost = null;
     this.echoes = []; this.enemies = []; this.bullets = []; this.ebullets = []; this.shards = []; this.trails = [];
     this.shadows = [];
     this.events = [];
@@ -61,7 +68,10 @@ export class Game {
     for (const e of this.echoes) { e.fireCd = 0; e.novaT = 2.5 + e.slot * 0.4; this.placeEcho(e); }
     this.shadows = [];
     this.trails = [];
-    this.emit('waveStart', { n, boss: spec.boss, echoes: this.echoes.length });
+    this.beams = []; this.ghost = null;
+    this.hn = 0; this.feats.hitThisWave = false;
+    this.feats.maxEchoes = Math.max(this.feats.maxEchoes, this.echoes.length);
+    this.emit('waveStart', { n, boss: spec.boss, echoes: this.echoes.length, intro: spec.intro });
   }
 
   placeEcho(e) {
@@ -136,12 +146,39 @@ export class Game {
     }
     p.x = clamp(p.x + p.vx * dt, p.r, W - p.r);
     p.y = clamp(p.y + p.vy * dt, p.r, H - p.r);
+    // history ring buffer (Rewind + Archivist shadow)
+    this.hx[this.hi] = p.x; this.hy[this.hi] = p.y; this.hi = (this.hi + 1) % HIST; this.hn = Math.min(HIST, this.hn + 1);
+    p.rewindCd -= dt;
+    if (input.rewind && p.rewindCd <= 0 && this.hn >= 30) this.rewind();
     p.firing = !!input.fire;
     p.fireCd -= dt;
     if (p.firing && p.fireCd <= 0) {
       this.fire(p, p.aim, 1, 'p');
       p.fireCd = Math.max(p.fireCd, -0.05) + 1 / s.fireRate;
     }
+  }
+
+  rewindCooldown() { return 8 * Math.pow(0.7, this.stats.quickRewind || 0); }
+
+  // Snap back to where you were ~2 s ago. Leaves a time-scar blast where you left.
+  rewind() {
+    const p = this.player;
+    const back = Math.min(this.hn - 1, 120);
+    const j = (this.hi - 1 - back + HIST * 2) % HIST;
+    const fx = p.x, fy = p.y;
+    p.x = this.hx[j]; p.y = this.hy[j]; p.vx = p.vy = 0;
+    p.inv = Math.max(p.inv, 0.45); p.dashT = 0;
+    p.rewindCd = this.rewindCooldown();
+    this.hn = 1; this.hx[(this.hi - 1 + HIST) % HIST] = p.x; this.hy[(this.hi - 1 + HIST) % HIST] = p.y;
+    const r = 110 + 50 * (this.stats.quickRewind || 0), dmg = (3 + 4 * (this.stats.quickRewind || 0)) * hpScale(this.wave);
+    for (const e of this.enemies) {
+      if (e.dead || e.spawnT > 0) continue;
+      const d = Math.hypot(e.x - fx, e.y - fy);
+      if (d < r + e.r) this.damage(e, dmg, 'other');
+    }
+    this.ebullets = this.ebullets.filter(b => (b.x - p.x) ** 2 + (b.y - p.y) ** 2 > 90 * 90);
+    this.feats.rewinds++;
+    this.emit('rewind', { fx, fy, tx: p.x, ty: p.y, r });
   }
 
   record() {
@@ -155,6 +192,13 @@ export class Game {
 
   fire(src, angle, power, owner) {
     const s = this.stats;
+    if (s.synchrony) {
+      const p = this.player;
+      let near = false;
+      if (owner === 'p') { for (const e of this.echoes) if ((e.x - p.x) ** 2 + (e.y - p.y) ** 2 < 95 * 95) { near = true; break; } }
+      else near = (src.x - p.x) ** 2 + (src.y - p.y) ** 2 < 95 * 95;
+      if (near) { power *= 1 + 0.4 * s.synchrony; src.synced = 0.15; }
+    }
     const n = s.shots;
     for (let i = 0; i < n; i++) {
       let a = angle;
@@ -236,6 +280,7 @@ export class Game {
               bs.push({ id: this.nextId++, x: b.x, y: b.y, vx: Math.cos(a + off) * sp, vy: Math.sin(a + off) * sp,
                 dmg: b.dmg * 0.7, r: b.r - 1, pierce: b.pierce, bounce: b.bounce, life: b.life, owner: 'p', hits: [], res: true });
             }
+            this.feats.resonates++;
             this.emit('resonate', { x: b.x, y: b.y });
             break;
           }
@@ -272,7 +317,7 @@ export class Game {
       e.vx += kx / l * kb; e.vy += ky / l * kb;
     }
     if (by !== 'tether' || this.rng.next() < 0.15) this.emit('hit', { x: e.x, y: e.y, crit, by, kind: e.type, dmg });
-    if (e.hp <= 0) this.kill(e);
+    if (e.hp <= 0) { if (by === 'tether') this.feats.tetherKills++; this.kill(e); }
   }
 
   kill(e, reward = true) {
@@ -298,13 +343,27 @@ export class Game {
       }
     }
     if (e.type === 'bulwark') this.hitstop = Math.max(this.hitstop, 0.04);
+    if (e.type === 'bomber' && !e.blown) this.explode(e, reward ? false : false);
     if (e.boss) {
       this.boss = null; this.hitstop = 0.28; this.slowT = 1.6;
       for (const o of this.enemies) if (!o.dead && o !== e) this.kill(o, o.type !== 'orb');
-      this.ebullets.length = 0; this.shadows = [];
+      this.ebullets.length = 0; this.shadows = []; this.beams = []; this.ghost = null;
       this.emit('bossDown', { x: e.x, y: e.y, kind: e.type });
     }
     if (e.parent && e.type === 'orb') e.parent.orbsAlive = Math.max(0, e.parent.orbsAlive - 1);
+  }
+
+  // Bomber blast. hurtsPlayer only when it detonates on its own.
+  explode(e, hurtsPlayer) {
+    e.blown = true;
+    const R = 100;
+    for (const o of this.enemies) {
+      if (o === e || o.dead || o.spawnT > 0 || o.boss) continue;
+      if (Math.hypot(o.x - e.x, o.y - e.y) < R + o.r) { if (!o.dead) { this.damage(o, 8 * hpScale(this.wave), 'other'); if (o.dead) this.feats.bombKills++; } }
+    }
+    const p = this.player;
+    if (hurtsPlayer && Math.hypot(p.x - e.x, p.y - e.y) < R && p.inv <= 0 && p.dashT <= 0) this.hurtPlayer(e.x, e.y);
+    this.emit('explode', { x: e.x, y: e.y, r: R });
   }
 
   // ---------- enemies ----------
@@ -337,7 +396,7 @@ export class Game {
   }
 
   spawnBoss(kind) {
-    const b = this.makeEnemy(kind, W / 2, 150, 1.6);
+    const b = this.makeEnemy(kind, W / 2, kind === 'archivist' ? H / 2 : 150, 1.6);
     b.boss = true; b.phase = 1; b.orbsAlive = 0; b.exposedT = 0; b.fireT = 0.6; b.subT = 4; b.angle = 0; b.tpT = 4;
     this.boss = b;
     if (kind === 'warden') this.spawnOrbs(b);
@@ -368,6 +427,7 @@ export class Game {
       let tx = 0, ty = 0, accel = 3;
       switch (e.type) {
         case 'drifter': {
+          if (this.stats.decoy && this.echoes.length) { const tg = this.nearestEcho(e); if (tg && (tg.x - e.x) ** 2 + (tg.y - e.y) ** 2 < dp * dp) { const dx = tg.x - e.x, dy = tg.y - e.y, d = Math.hypot(dx, dy) || 1; tx = dx / d * e.speed; ty = dy / d * e.speed; break; } }
           const w = Math.sin(e.t * 2.3 + e.id) * 0.5;
           tx = (dxp / dp) * e.speed + (-dyp / dp) * e.speed * w; ty = (dyp / dp) * e.speed + (dxp / dp) * e.speed * w;
           break;
@@ -415,6 +475,36 @@ export class Game {
           }
           break;
         }
+        case 'bomber': {
+          e.stateT -= dt;
+          if (e.state === 0) {
+            tx = dxp / dp * e.speed; ty = dyp / dp * e.speed; accel = 3.5;
+            if (dp < 115) { e.state = 1; e.stateT = 0.75; this.emit('bombArm', { x: e.x, y: e.y }); }
+          } else {
+            tx = 0; ty = 0; accel = 6;
+            if (e.stateT <= 0) { this.explode(e, true); this.kill(e, false); continue; }
+          }
+          break;
+        }
+        case 'sniper': {
+          const want = 560;
+          const sgn = dp > want + 60 ? 1 : dp < want - 60 ? -1 : 0;
+          e.stateT -= dt;
+          if (e.state === 0) { // reposition
+            tx = dxp / dp * e.speed * sgn; ty = dyp / dp * e.speed * sgn;
+            if (e.stateT <= 0) { e.state = 1; e.stateT = 1.5; this.emit('sniperAim', { x: e.x, y: e.y }); }
+          } else if (e.state === 1) { // tracking laser, locks for the last 0.45 s
+            tx = 0; ty = 0; accel = 6;
+            if (e.stateT > 0.45) e.face = Math.atan2(dyp, dxp);
+            if (e.stateT <= 0) {
+              const ex = e.x + Math.cos(e.face) * 2400, ey = e.y + Math.sin(e.face) * 2400;
+              if (p.inv <= 0 && p.dashT <= 0 && distToSeg(p.x, p.y, e.x, e.y, ex, ey) < PLAYER_HIT_R + 8) this.hurtPlayer(e.x, e.y);
+              this.emit('laser', { x: e.x, y: e.y, a: e.face });
+              e.state = 0; e.stateT = 2.4 + this.rng.next();
+            }
+          }
+          break;
+        }
         case 'bulwark': {
           e.face += clamp(angDiff(Math.atan2(dyp, dxp), e.face), -1.1 * dt, 1.1 * dt);
           tx = dxp / dp * e.speed; ty = dyp / dp * e.speed; accel = 1.2;
@@ -429,6 +519,7 @@ export class Game {
         }
         case 'warden': this.updateWarden(e, dt); continue;
         case 'paradox': this.updateParadox(e, dt); continue;
+        case 'archivist': this.updateArchivist(e, dt); continue;
       }
       e.vx += (tx - e.vx) * Math.min(1, accel * dt);
       e.vy += (ty - e.vy) * Math.min(1, accel * dt);
@@ -481,7 +572,7 @@ export class Game {
       const arms = b.phase === 1 ? 2 : 3;
       b.angle += 0.33;
       for (let k = 0; k < arms; k++) this.enemyShot(b.x, b.y, b.angle + k * Math.PI * 2 / arms, 210);
-      b.fireT = b.phase === 1 ? 0.16 : 0.12;
+      b.fireT = b.phase === 1 ? 0.24 : 0.17;
     }
     if (b.subT <= 0) {
       if (b.phase === 2) {
@@ -522,10 +613,10 @@ export class Game {
       const a = Math.atan2(p.y - b.y, p.x - b.x);
       const fan = b.phase === 1 ? 5 : 7;
       for (let k = 0; k < fan; k++) this.enemyShot(b.x, b.y, a + (k - (fan - 1) / 2) * 0.16, 270);
-      b.fireT = b.phase === 3 ? 0.9 : 1.4;
+      b.fireT = b.phase === 3 ? 1.1 : 1.8;
     }
     if (b.phase === 3) {
-      b.angle += dt * 2.2;
+      b.angle = (b.angle || 0) + dt * 2.2;
       if (b.subT <= 0) { for (const s of [0, Math.PI]) this.enemyShot(b.x, b.y, b.angle + s, 200); b.subT = 0.09; }
     } else if (b.subT <= 0) {
       this.spawnPack({ type: this.rng.pick(['drifter', 'dart', 'wraith']), count: 3, edge: this.rng.int(0, 3) });
@@ -535,11 +626,71 @@ export class Game {
     this.contact(b, Math.hypot(p.x - b.x, p.y - b.y));
   }
 
+  nearestEcho(from) {
+    let best = null, bd = Infinity;
+    for (const ec of this.echoes) { const d = (ec.x - from.x) ** 2 + (ec.y - from.y) ** 2; if (d < bd) { bd = d; best = ec; } }
+    return best;
+  }
+
+  // Final boss: rotating erase-beams, a shadow that walks your own path 1.5 s behind you, and echo hunters.
+  updateArchivist(b, dt) {
+    const p = this.player;
+    const f = b.hp / b.maxHp;
+    if (b.phase === 1 && f < 0.66) { b.phase = 2; this.hitstop = 0.18; this.ghost = { x: p.x, y: p.y, on: 0 }; this.emit('bossPhase', { x: b.x, y: b.y, phase: 2 }); }
+    if (b.phase === 2 && f < 0.33) { b.phase = 3; this.hitstop = 0.18; this.emit('bossPhase', { x: b.x, y: b.y, phase: 3 }); }
+    b.x = W / 2 + Math.sin(b.t * 0.3) * 160; b.y = H / 2 + Math.sin(b.t * 0.47) * 90;
+    // beams: warn 1.1 s (thin), live 2.6 s, rest 1.2 s
+    const nBeams = b.phase === 1 ? 2 : b.phase === 2 ? 3 : 4;
+    if (!this.beams.length || this.beams.length !== nBeams) {
+      this.beams = Array.from({ length: nBeams }, (_, i) => ({ a: (b.angle || 0) + i * Math.PI * 2 / nBeams, state: 0, t: 1.1 }));
+    }
+    const spin = (b.phase === 3 ? 0.62 : 0.42) * (Math.floor(b.t / 9) % 2 ? -1 : 1);
+    b.angle = (b.angle || 0) + spin * dt;
+    for (let i = 0; i < this.beams.length; i++) {
+      const bm = this.beams[i];
+      bm.a = b.angle + i * Math.PI * 2 / this.beams.length; bm.x = b.x; bm.y = b.y;
+      bm.t -= dt;
+      if (bm.t <= 0) { bm.state = (bm.state + 1) % 3; bm.t = [1.1, 2.6, 1.2][bm.state]; if (bm.state === 1) this.emit('beamOn', { x: b.x, y: b.y }); }
+      bm.x = b.x; bm.y = b.y;
+      if (bm.state === 1 && p.inv <= 0 && p.dashT <= 0) {
+        const ex = b.x + Math.cos(bm.a) * 2400, ey = b.y + Math.sin(bm.a) * 2400;
+        if (distToSeg(p.x, p.y, b.x + Math.cos(bm.a) * b.r, b.y + Math.sin(bm.a) * b.r, ex, ey) < PLAYER_HIT_R + 9) this.hurtPlayer(b.x, b.y);
+      }
+    }
+    // the ghost follows your exact path 1.5 s behind
+    if (this.ghost) {
+      const back = 90;
+      if (this.hn > back) {
+        const j = (this.hi - 1 - back + HIST * 2) % HIST;
+        this.ghost.x = this.hx[j]; this.ghost.y = this.hy[j]; this.ghost.on = Math.min(1, this.ghost.on + dt);
+        if (this.ghost.on >= 1 && p.inv <= 0 && p.dashT <= 0 && Math.hypot(p.x - this.ghost.x, p.y - this.ghost.y) < 22) this.hurtPlayer(this.ghost.x, this.ghost.y);
+      } else this.ghost.on = 0;
+    }
+    b.fireT -= dt; b.subT -= dt;
+    if (b.fireT <= 0) {
+      const a = Math.atan2(p.y - b.y, p.x - b.x);
+      for (let k = -1; k <= 1; k++) this.enemyShot(b.x, b.y, a + k * 0.22, 240);
+      b.fireT = b.phase === 3 ? 1.1 : 1.6;
+    }
+    if (b.subT <= 0) {
+      if (b.phase >= 2) { for (let k = 0; k < 18; k++) this.enemyShot(b.x, b.y, k * Math.PI / 9 + b.t, 165, 'big'); }
+      if (b.phase === 3 && this.echoes.length) this.spawnPack({ type: 'wraith', count: 2, edge: this.rng.int(0, 3) });
+      else this.spawnPack({ type: this.rng.pick(['drifter', 'bomber', 'dart']), count: 3, edge: this.rng.int(0, 3) });
+      b.subT = b.phase === 3 ? 4.5 : 6;
+    }
+    this.contact(b, Math.hypot(p.x - b.x, p.y - b.y));
+  }
+
   eraseEcho(ec) {
     const i = this.echoes.indexOf(ec);
     if (i < 0) return;
     this.echoes.splice(i, 1);
     this.echoesLost++;
+    if (this.stats.martyr) {
+      const R = 170 + 30 * this.stats.martyr;
+      for (const o of this.enemies) if (!o.dead && o.spawnT <= 0 && Math.hypot(o.x - ec.x, o.y - ec.y) < R + o.r) this.damage(o, 10 * this.stats.martyr * hpScale(this.wave), 'echo');
+      this.emit('martyr', { x: ec.x, y: ec.y, r: R, hue: ec.hue });
+    }
     this.emit('echoLost', { x: ec.x, y: ec.y, hue: ec.hue, n: ec.n });
   }
 
@@ -549,6 +700,16 @@ export class Game {
       const b = eb[i];
       b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
       let dead = b.life <= 0 || b.x < -20 || b.x > W + 20 || b.y < -20 || b.y > H + 20;
+      if (!dead && this.stats.aegis) {
+        for (const ec of this.echoes) {
+          if ((ec.x - b.x) ** 2 + (ec.y - b.y) ** 2 < 26 * 26) {
+            dead = true; this.feats.absorbed++;
+            if (this.stats.aegis >= 2) this.bullets.push({ id: this.nextId++, x: b.x, y: b.y, vx: -b.vx * 2.6, vy: -b.vy * 2.6, dmg: this.stats.dmg * 1.5, r: 6, pierce: 1, bounce: 0, life: 1, owner: 'e', hits: [], res: true });
+            this.emit('absorb', { x: b.x, y: b.y, hue: ec.hue });
+            break;
+          }
+        }
+      }
       if (!dead && p.inv <= 0 && p.dashT <= 0) {
         const rr = b.r * 0.8 + PLAYER_HIT_R;
         if ((b.x - p.x) ** 2 + (b.y - p.y) ** 2 < rr * rr) { this.hurtPlayer(b.x, b.y); dead = true; }
@@ -559,7 +720,7 @@ export class Game {
 
   hurtPlayer(fx, fy) {
     const p = this.player, s = this.stats;
-    p.hp -= 1; p.inv = 1.1; this.hitstop = 0.09;
+    p.hp -= 1; p.inv = 1.1; this.hitstop = 0.09; this.feats.hitThisWave = true;
     const a = Math.atan2(p.y - fy, p.x - fx);
     p.vx = Math.cos(a) * 520; p.vy = Math.sin(a) * 520;
     if (this.combo >= 6) this.emit('comboEnd', { combo: this.combo });
@@ -665,6 +826,8 @@ export class Game {
 
   // ---------- wave flow ----------
   endWave() {
+    if (!this.feats.hitThisWave) this.feats.wavesNoHit++;
+    this.beams = []; this.ghost = null;
     for (const e of this.enemies) if (!e.dead) this.kill(e, false);
     this.enemies = [];
     this.ebullets = [];
@@ -742,7 +905,7 @@ export class Game {
     const total = this.dmgBy.player + this.dmgBy.echo + this.dmgBy.tether + this.dmgBy.other || 1;
     return {
       score: this.score, wave: this.wave, kills: this.kills, bestCombo: this.bestCombo, echoesMade: this.echoesMade,
-      echoesLost: this.echoesLost, echoShare: Math.round(100 * (this.dmgBy.echo + this.dmgBy.tether) / total),
+      feats: { ...this.feats }, echoesLost: this.echoesLost, echoShare: Math.round(100 * (this.dmgBy.echo + this.dmgBy.tether) / total),
       core: this.core, daily: this.daily, endless: this.endless, levels: { ...this.levels },
     };
   }

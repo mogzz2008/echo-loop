@@ -6,6 +6,7 @@ import { isBossWave } from './waves.js';
 export const COLORS = {
   drifter: '#ff8a3d', dart: '#ffe14d', splitter: '#ff4fa3', mini: '#ff7ac1', wraith: '#d6c4ff',
   spitter: '#6dff8a', bulwark: '#5c8cff', orb: '#9fe8ff', warden: '#ff5c5c', paradox: '#ff3df0',
+  bomber: '#ff5a2a', sniper: '#ff2e63', archivist: '#ffd23f',
 };
 const TAU = Math.PI * 2;
 const MAX_P = 2600;
@@ -28,6 +29,7 @@ export class Renderer {
     this.pl = new Float32Array(MAX_P); this.pml = new Float32Array(MAX_P); this.ps = new Float32Array(MAX_P); this.pk = new Uint8Array(MAX_P);
     this.pc = new Array(MAX_P).fill('#fff'); this.pd = new Float32Array(MAX_P);
     this.rings = [];
+    this.lasers = []; this.rewindLine = null; this.cam = { x: 0, y: 0 };
     // warp grid
     this.gs = 50; this.gc = Math.round(W / this.gs) + 1; this.gr = Math.round(H / this.gs) + 1;
     const n = this.gc * this.gr;
@@ -164,7 +166,11 @@ export class Renderer {
         const n = ev.n;
         const sub = ev.boss ? (ev.boss === 'warden' ? 'THE WARDEN — break 4 shield orbs to expose its core' : 'THE PARADOX — it remembers you too')
           : ev.echoes ? `${ev.echoes} echo${ev.echoes > 1 ? 'es' : ''} fight beside you` : 'Survive 22 seconds. This run becomes your first echo.';
-        this.setBanner(ev.boss ? 'BOSS' : `WAVE ${n}`, sub, ev.boss ? '#ff5c7a' : '#4ff6ff', 2.4);
+        const INTRO_TXT = { dart: 'NEW: DARTS lock a lane, then dash down it', wraith: 'NEW: WRAITHS hunt your echoes, not you', spitter: 'NEW: SPITTERS keep distance and fire triples',
+          bomber: 'NEW: BOMBERS arm next to you — or shoot them inside a crowd', splitter: 'NEW: SPLITTERS burst into three', bulwark: 'NEW: BULWARKS block from the front. Flank them with echoes.',
+          sniper: 'NEW: SNIPERS track you with a laser — move when it locks' };
+        const bossSub = { archivist: 'THE ARCHIVIST — it rewrites your history' };
+        this.setBanner(ev.boss ? 'BOSS' : `WAVE ${n}`, bossSub[ev.boss] || (ev.intro ? INTRO_TXT[ev.intro] : sub), ev.boss ? '#ff5c7a' : '#4ff6ff', ev.intro ? 3.0 : 2.4);
         this.trail.length = 0;
         for (const e of g.echoes) {
           const col = echoColor(e.hue);
@@ -187,6 +193,17 @@ export class Renderer {
         break;
       case 'teleportWarn': this.ring(ev.x, ev.y, COLORS.paradox, 120, 10, 0.6, 3); break;
       case 'teleport': this.burst(ev.x, ev.y, COLORS.paradox, 40, 400, 0.5, 2.5); this.burst(ev.tx, ev.ty, '#ffffff', 40, 400, 0.5, 2.5); this.warp(ev.tx, ev.ty, 700, 300); break;
+      case 'rewind':
+        this.ring(ev.fx, ev.fy, '#b8f7ff', 10, ev.r, 0.45, 5); this.burst(ev.fx, ev.fy, '#b8f7ff', 30, 420, 0.5, 2.2);
+        this.ring(ev.tx, ev.ty, '#ffffff', 90, 8, 0.35, 3); this.warp(ev.fx, ev.fy, 700, 260); this.addShake(0.25);
+        this.rewindLine = { fx: ev.fx, fy: ev.fy, tx: ev.tx, ty: ev.ty, t: 0.35 }; this.flash = 0.18; this.flashColor = '150,240,255';
+        break;
+      case 'explode': this.ring(ev.x, ev.y, '#ffb347', 10, ev.r, 0.4, 6); this.burst(ev.x, ev.y, '#ff7a2a', 40, 520, 0.6, 2.6); this.puff(ev.x, ev.y, '#ff5a2a', 6, 80, 0.5, 40); this.warp(ev.x, ev.y, 900, 260); this.addShake(0.35); break;
+      case 'bombArm': this.ring(ev.x, ev.y, '#ff5a2a', 100, 100, 0.75, 2); break;
+      case 'laser': this.lasers.push({ x: ev.x, y: ev.y, a: ev.a, t: 0.25 }); this.addShake(0.2); break;
+      case 'absorb': this.ring(ev.x, ev.y, '#ffffff', 4, 28, 0.2, 2); break;
+      case 'martyr': this.ring(ev.x, ev.y, echoColor(ev.hue), 10, ev.r, 0.5, 7); this.burst(ev.x, ev.y, echoColor(ev.hue), 60, 600, 0.8, 2.6); this.warp(ev.x, ev.y, 1100, 320); this.addShake(0.45); break;
+      case 'beamOn': this.addShake(0.15); break;
       case 'comboEnd': if (ev.combo >= 12) this.text(g.player.x, g.player.y - 50, `${ev.combo} CHAIN`, '#fff27a', 22, 1.2); break;
     }
   }
@@ -204,7 +221,10 @@ export class Renderer {
     ctx.fillRect(0, 0, cw, ch);
     const sh = this.shake * this.shake * 22 * (opts.reduceShake ? 0.3 : 1);
     const sx = (Math.random() * 2 - 1) * sh, sy = (Math.random() * 2 - 1) * sh;
-    ctx.setTransform(v, 0, 0, v, this.ox + sx * v, this.oy + sy * v);
+    const p0 = g.player;
+    const tx = g.phase === 'wave' ? Math.cos(p0.aim) * 10 + (p0.x - W / 2) * -0.012 : 0, ty = g.phase === 'wave' ? Math.sin(p0.aim) * 10 + (p0.y - H / 2) * -0.012 : 0;
+    this.cam.x += (tx - this.cam.x) * Math.min(1, dt * 4); this.cam.y += (ty - this.cam.y) * Math.min(1, dt * 4);
+    ctx.setTransform(v, 0, 0, v, this.ox + (sx - this.cam.x) * v, this.oy + (sy - this.cam.y) * v);
 
     // arena floor
     const floor = ctx.createRadialGradient(W / 2, H / 2, 50, W / 2, H / 2, W * 0.7);
@@ -218,6 +238,7 @@ export class Renderer {
     if (g.phase !== 'intro' || true) {
       this.drawTrails(ctx, g);
       this.drawTethers(ctx, g);
+      this.drawHazards(ctx, g, dt);
       this.drawShards(ctx, g);
       this.drawEchoes(ctx, g);
       this.drawEnemies(ctx, g);
@@ -392,6 +413,44 @@ export class Renderer {
     }
   }
 
+  drawHazards(ctx, g, dt) {
+    const t = this.time;
+    for (const bm of g.beams) {
+      const ex = bm.x + Math.cos(bm.a) * 2400, ey = bm.y + Math.sin(bm.a) * 2400;
+      ctx.lineCap = 'round';
+      if (bm.state === 0) { ctx.strokeStyle = `rgba(255,210,63,${0.25 + 0.25 * Math.sin(t * 30)})`; ctx.lineWidth = 2; ctx.setLineDash([14, 10]); ctx.beginPath(); ctx.moveTo(bm.x, bm.y); ctx.lineTo(ex, ey); ctx.stroke(); ctx.setLineDash([]); }
+      else if (bm.state === 1) {
+        ctx.strokeStyle = 'rgba(255,190,60,0.22)'; ctx.lineWidth = 46; ctx.beginPath(); ctx.moveTo(bm.x, bm.y); ctx.lineTo(ex, ey); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,230,140,0.85)'; ctx.lineWidth = 12 + Math.sin(t * 50) * 2; ctx.beginPath(); ctx.moveTo(bm.x, bm.y); ctx.lineTo(ex, ey); ctx.stroke();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(bm.x, bm.y); ctx.lineTo(ex, ey); ctx.stroke();
+      }
+    }
+    for (const e of g.enemies) if (e.type === 'sniper' && e.state === 1 && e.spawnT <= 0) {
+      const locked = e.stateT <= 0.45;
+      ctx.strokeStyle = locked ? `rgba(255,255,255,${0.6 + 0.4 * Math.sin(t * 60)})` : 'rgba(255,46,99,0.45)'; ctx.lineWidth = locked ? 2.5 : 1.2;
+      ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.x + Math.cos(e.face) * 2400, e.y + Math.sin(e.face) * 2400); ctx.stroke();
+    }
+    for (const l of this.lasers) {
+      l.t -= dt; const k = Math.max(0, l.t / 0.25);
+      ctx.strokeStyle = `rgba(255,46,99,${0.5 * k})`; ctx.lineWidth = 24 * k; ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(l.x + Math.cos(l.a) * 2400, l.y + Math.sin(l.a) * 2400); ctx.stroke();
+      ctx.strokeStyle = `rgba(255,255,255,${k})`; ctx.lineWidth = 4 * k; ctx.stroke();
+    }
+    this.lasers = this.lasers.filter(l => l.t > 0);
+    if (g.ghost && g.ghost.on > 0) {
+      const gh = g.ghost;
+      ctx.globalAlpha = gh.on * 0.8; ctx.drawImage(this.glow('#ffd23f', 32), gh.x - 34, gh.y - 34, 68, 68);
+      ctx.globalAlpha = gh.on; ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 2.5; this.shipPath(ctx, gh.x, gh.y, g.player.aim, 14); ctx.stroke();
+      ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd23f'; ctx.fillText('YOU, 1.5s AGO', gh.x, gh.y - 22);
+      ctx.globalAlpha = 1;
+    }
+    if (this.rewindLine) {
+      const r = this.rewindLine; r.t -= dt;
+      ctx.strokeStyle = `rgba(184,247,255,${Math.max(0, r.t / 0.35)})`; ctx.lineWidth = 6; ctx.setLineDash([4, 8]);
+      ctx.beginPath(); ctx.moveTo(r.fx, r.fy); ctx.lineTo(r.tx, r.ty); ctx.stroke(); ctx.setLineDash([]);
+      if (r.t <= 0) this.rewindLine = null;
+    }
+  }
+
   drawShards(ctx, g) {
     const gl = this.glow('#5dffc0', 16);
     ctx.fillStyle = '#d8fff0';
@@ -533,6 +592,28 @@ export class Renderer {
           ctx.beginPath(); ctx.arc(x, y, r * 0.35, 0, TAU); ctx.stroke();
           break;
         }
+        case 'bomber': {
+          const armed = e.state === 1, pulse = armed ? 1 + 0.25 * Math.sin(t * 40) : 1;
+          ctx.beginPath(); ctx.arc(x, y, r * pulse, 0, TAU); ctx.fill(); ctx.stroke();
+          for (let k = 0; k < 6; k++) { const a = t * 3 + k * 1.047; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r); ctx.lineTo(x + Math.cos(a) * r * 1.45, y + Math.sin(a) * r * 1.45); ctx.stroke(); }
+          if (armed) { ctx.strokeStyle = `rgba(255,90,42,${0.5 + 0.5 * Math.sin(t * 40)})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 100 * (1 - e.stateT / 0.75), 0, TAU); ctx.stroke(); }
+          break;
+        }
+        case 'sniper': {
+          const a = e.face || 0;
+          poly(ctx, x, y, r, 3, a); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * r * 1.9, y + Math.sin(a) * r * 1.9); ctx.lineWidth = 4; ctx.stroke(); ctx.lineWidth = 2.5;
+          break;
+        }
+        case 'archivist': {
+          const a = t * 0.4;
+          poly(ctx, x, y, r, 12, a); ctx.fill(); ctx.stroke();
+          ctx.setLineDash([10, 8]); ctx.lineDashOffset = t * 40; ctx.beginPath(); ctx.arc(x, y, r * 0.72, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+          // tape reels
+          for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(x + sx * r * 0.36, y, r * 0.22, 0, TAU); ctx.stroke(); for (let k = 0; k < 3; k++) { const q = -t * 4 * sx + k * 2.09; ctx.beginPath(); ctx.moveTo(x + sx * r * 0.36, y); ctx.lineTo(x + sx * r * 0.36 + Math.cos(q) * r * 0.2, y + Math.sin(q) * r * 0.2); ctx.stroke(); } }
+          ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y + r * 0.45, 5 + 2 * Math.sin(t * 8), 0, TAU); ctx.fill();
+          break;
+        }
         case 'bulwark': {
           poly(ctx, x, y, r, 8, t * 0.3); ctx.fill(); ctx.stroke();
           ctx.lineWidth = 7; ctx.strokeStyle = hit ? '#fff' : '#a8c4ff';
@@ -611,6 +692,7 @@ export class Renderer {
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
     this.shipPath(ctx, p.x, p.y, p.aim, 14);
     ctx.fillStyle = col; ctx.fill(); ctx.stroke();
+    if (p.synced > 0) { p.synced -= 1 / 60; ctx.strokeStyle = 'rgba(255,242,122,0.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, 30, 0, TAU); ctx.stroke(); }
     // dash cooldown ring
     if (p.dashCd > 0) {
       ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2;
@@ -703,7 +785,7 @@ export class Renderer {
     ctx.textAlign = 'center'; ctx.fillStyle = '#e8fbff';
     ctx.font = `800 ${22 * ui}px system-ui, "Segoe UI", sans-serif`;
     const cx = this.c.width / 2;
-    const wl = g.endless ? `ENDLESS ${g.wave}` : `WAVE ${g.wave}/10`;
+    const wl = g.endless ? `ENDLESS ${g.wave}` : `WAVE ${g.wave}/12`;
     ctx.fillText(wl, cx, 32 * ui);
     if (g.phase === 'wave' && !isBossWave(g.wave)) {
       const left = Math.max(0, WAVE_TIME - g.waveT);
@@ -723,6 +805,18 @@ export class Renderer {
     }
     ctx.fillStyle = '#5dffc0'; ctx.font = `700 ${14 * ui}px system-ui, sans-serif`;
     ctx.fillText(`◆ ${g.bank}`, this.c.width - 26 * ui, 82 * ui);
+    // rewind charge (bottom-right)
+    {
+      const cd = Math.max(0, p.rewindCd), full = g.rewindCooldown(), k = 1 - cd / full;
+      const rx = this.c.width - 46 * ui, ry = this.c.height - 46 * ui, rr = 18 * ui;
+      ctx.strokeStyle = 'rgba(255,255,255,0.15)'; ctx.lineWidth = 4 * ui; ctx.beginPath(); ctx.arc(rx, ry, rr, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = cd <= 0 ? '#b8f7ff' : 'rgba(184,247,255,0.6)'; ctx.beginPath(); ctx.arc(rx, ry, rr, -Math.PI / 2, -Math.PI / 2 + TAU * k); ctx.stroke();
+      ctx.fillStyle = cd <= 0 ? '#ffffff' : 'rgba(255,255,255,0.5)'; ctx.font = `800 ${12 * ui}px system-ui, sans-serif`; ctx.textAlign = 'center';
+      ctx.fillText('Q', rx, ry + 4 * ui); ctx.font = `700 ${10 * ui}px system-ui, sans-serif`; ctx.fillText('REWIND', rx, ry - rr - 6 * ui);
+    }
+    if (p.hp === 1 && g.phase === 'wave') {
+      ctx.fillStyle = `rgba(255,30,70,${0.08 + 0.07 * Math.sin(this.time * 7)})`; ctx.fillRect(0, 0, this.c.width, this.c.height);
+    }
     // echo roster bottom-left
     ctx.textAlign = 'left';
     ctx.font = `700 ${13 * ui}px system-ui, sans-serif`;
@@ -739,7 +833,7 @@ export class Renderer {
       ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x, y, w, 10 * ui);
       ctx.fillStyle = b.shielded ? '#9fe8ff' : COLORS[b.type]; ctx.fillRect(x, y, w * Math.max(0, b.hp / b.maxHp), 10 * ui);
       ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = `800 ${14 * ui}px system-ui, sans-serif`;
-      const tag = b.type === 'warden' ? (b.shielded ? 'THE WARDEN · SHIELDED (break orbs)' : 'THE WARDEN · CORE EXPOSED') : `THE PARADOX · PHASE ${b.phase}`;
+      const tag = b.type === 'archivist' ? `THE ARCHIVIST · ${['', 'ERASE BEAMS', 'REWRITE: your past hunts you', 'FINAL DRAFT'][b.phase]}` : b.type === 'warden' ? (b.shielded ? 'THE WARDEN · SHIELDED (break orbs)' : 'THE WARDEN · CORE EXPOSED') : `THE PARADOX · PHASE ${b.phase}`;
       ctx.fillText(tag, cx, y - 8 * ui);
     }
   }

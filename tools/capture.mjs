@@ -8,7 +8,7 @@ const srv = spawn(process.execPath, ['tools/serve.mjs', '.', String(PORT)], { st
 await new Promise(r => setTimeout(r, 400));
 fs.mkdirSync('shots', { recursive: true });
 await waitForMemory(+(process.env.MIN_MEM_MB || 3000));
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, headless: true });
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
 page.on('pageerror', e => console.log('pageerror', e.message));
 await page.goto(`http://localhost:${PORT}/index.html?autoplay`);

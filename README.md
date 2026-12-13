@@ -10,7 +10,7 @@ A neon twin-stick survival game made for **OpenGame Game Jam #1** (Nov 18 – De
 
 ## The idea
 
-Each wave lasts 22 seconds. When it ends, the game has recorded everything you did — every step, every aim, every shot — and turns it into an **echo**. Next wave, that echo replays your run move-for-move beside you, firing your gun. Survive again and you have two. Then three.
+Each wave lasts 20 seconds. When it ends, the game has recorded everything you did — every step, every aim, every shot — and turns it into an **echo**. Next wave, that echo replays your run move-for-move beside you, firing your gun. Survive again and you have two. Then three.
 
 So you are always playing two games at once: surviving *this* wave, and choreographing a teammate for *every wave after it*.
 
@@ -33,11 +33,14 @@ So you are always playing two games at once: surviving *this* wave, and choreogr
 | Pick upgrade | Click a card or press 1 / 2 / 3 · **R** reroll · **H** mend |
 | Pause | Esc / P · **M** mute |
 
-Survive 10 waves and beat the Paradox to close the loop. Then keep going in **Endless**, or try today's **Daily Loop** (same seed for everyone that day).
+Survive 12 waves and beat the Warden (4), the Paradox (8) and the Archivist (12), which sends your own past after you, to close the loop. Then keep going in **Endless**, or try today's **Daily Loop** (same seed for everyone that day).
 
 ## Depth
 
-- 19 upgrades across Gun / Echo / Body, with rarities and stacking levels; shards dropped by enemies pay for rerolls and healing.
+- 24 upgrades (incl. echo synergies: Synchrony, Echo Aegis, Last Words, Decoy Loop, Paradox Engine) across Gun / Echo / Body, with rarities and stacking levels; shards dropped by enemies pay for rerolls and healing.
+- **Rewind** (Q / middle-click / LB): snap back ~2 s along your own path, leaving a damaging time-scar where you left. 8 s cooldown.
+- 10 enemy types, one new type introduced per wave with a callout: drifters, darts, wraiths, spitters, bombers, splitters, bulwarks, snipers and more.
+- Hold **R** to restart instantly. Gamepad supported (left stick move, right stick aim, RT fire, A dash, LB rewind).
 - 3 cores (starting weapons): **Pulse** (rapid), **Scatter** (shotgun, unlocks at wave 5), **Lance** (piercing rail + tether, unlocks at wave 8).
 - 8 enemy types with distinct behaviours (chasers, telegraphed dashers, ranged spitters, splitters, shielded bulwarks that must be flanked — echoes are great at flanking — and echo-hunting wraiths) plus 2 multi-phase bosses.
 - Combo chains and score multiplier, local best scores, Daily Loop seed, Endless mode with scaling.

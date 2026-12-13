@@ -42,11 +42,22 @@ export function botInput(g, skill = 1) {
   const l = Math.hypot(mx, my) || 1;
   mx /= l; my /= l;
   const dash = skill > 0.5 && (danger > 0 || bd < 40 * 40) && p.dashCd <= 0;
-  return { mx, my, ax, ay, fire: true, dash };
+  // beams / ghost / bombers count as danger too
+  for (const bm of g.beams) if (bm.state >= 0) {
+    const ex = bm.x + Math.cos(bm.a) * 2400, ey = bm.y + Math.sin(bm.a) * 2400;
+    const dx = ex - bm.x, dy = ey - bm.y, l2 = dx * dx + dy * dy;
+    const t = Math.max(0, Math.min(1, ((p.x - bm.x) * dx + (p.y - bm.y) * dy) / l2));
+    const qx = bm.x + dx * t - p.x, qy = bm.y + dy * t - p.y, d = Math.hypot(qx, qy) || 1;
+    if (d < 80) { mx -= qx / d * 2 * skill; my -= qy / d * 2 * skill; if (d < 30 && bm.state === 1) danger++; }
+  }
+  if (g.ghost && g.ghost.on > 0.5) { const dx = p.x - g.ghost.x, dy = p.y - g.ghost.y, d = Math.hypot(dx, dy) || 1; if (d < 90) { mx += dx / d * skill; my += dy / d * skill; } }
+  const l2 = Math.hypot(mx, my) || 1; mx /= l2; my /= l2;
+  const rewind = skill > 0.5 && danger > 1 && p.dashCd > 0 && p.rewindCd <= 0;
+  return { mx, my, ax, ay, fire: true, dash, rewind };
 }
 
 // Prefer echo synergies, then damage.
-const PREF = ['tether', 'resonance', 'heavy', 'rapid', 'twin', 'persist', 'echopower', 'nova', 'chain', 'vital', 'pierce', 'homing'];
+const PREF = ['tether', 'resonance', 'heavy', 'rapid', 'twin', 'aegis', 'persist', 'echopower', 'synchrony', 'nova', 'chain', 'vital', 'pierce', 'homing'];
 export function botChoose(g) {
   let best = 0, bs = 99;
   g.offer.forEach((id, i) => { const s = PREF.indexOf(id); const v = s < 0 ? 50 : s; if (v < bs) { bs = v; best = i; } });

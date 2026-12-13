@@ -218,6 +218,14 @@ export class Audio {
       }
       case 'victory': [0, 4, 7, 12, 16, 19, 24].forEach((n, i) => this.osc('triangle', NOTE(60 + n), t + i * 0.1, 0.8, 0.1)); break;
       case 'ui': this.osc('sine', 1200, t, 0.05, 0.05); break;
+      case 'rewind': { const o = this.osc('sawtooth', 1800, t, 0.45, 0.12, null, 0.02); o.frequency.exponentialRampToValueAtTime(120, t + 0.4); const f = this.noiseHit(t, 0.4, 0.2, 'bandpass', 6000, 3); f.frequency.exponentialRampToValueAtTime(300, t + 0.4); this.osc('sine', 60, t + 0.32, 0.3, 0.3); break; }
+      case 'bombArm': if (!this.ok('arm', 0.1)) return; [0, 0.18, 0.33, 0.45, 0.55, 0.63, 0.7].forEach((d) => this.osc('square', 1400, t + d, 0.04, 0.05)); break;
+      case 'explode': { if (!this.ok('boom', 0.05)) return; const o = this.osc('sine', 120, t, 0.6, 0.45); o.frequency.exponentialRampToValueAtTime(30, t + 0.5); this.noiseHit(t, 0.5, 0.35, 'lowpass', 1400); break; }
+      case 'sniperAim': if (!this.ok('aim', 0.2)) return; this.osc('sine', 500, t, 1.5, 0.04).frequency.linearRampToValueAtTime(1500, t + 1.5); break;
+      case 'laser': { const o = this.osc('sawtooth', 2400, t, 0.3, 0.14); o.frequency.exponentialRampToValueAtTime(200, t + 0.28); this.noiseHit(t, 0.15, 0.2, 'highpass', 3000); break; }
+      case 'beamOn': { const o = this.osc('sawtooth', 55, t, 2.6, 0.12, null, 0.1); this.osc('square', 110.5, t, 2.6, 0.04, null, 0.1); break; }
+      case 'absorb': if (!this.ok('abs', 0.05)) return; this.osc('triangle', 2600, t, 0.08, 0.05); break;
+      case 'martyr': { [0, 7, 12].forEach((n, i) => this.osc('triangle', NOTE(57 + n), t + i * 0.04, 0.7, 0.08)); this.noiseHit(t, 0.4, 0.25, 'lowpass', 900); break; }
       case 'uiBad': this.osc('square', 140, t, 0.12, 0.06); break;
     }
   }
