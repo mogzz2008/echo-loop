@@ -8,6 +8,7 @@ const STYLES = {
   aggressive: { skill: 0.8, react: 6, chase: 170 },
   gamepad:    { skill: 0.7, react: 7, aim8: true },
   expert:     { skill: 1, react: 3 },
+  expertNoSwap: { skill: 1, react: 3, noSwap: true },
 };
 const N = +(process.argv[2] || 12), only = process.argv[3];
 function cause(g) {
@@ -28,6 +29,7 @@ for (const [name, st] of Object.entries(STYLES)) {
       if (!held || k++ % st.react === 0) {
         held = botInput(g, st.skill);
         if (st.noDash) held.dash = false;
+        if (st.noSwap) held.swap = false;
         if (st.noRewind) { held.rewind = false; held.swap = false; }
         if (st.aim8) { const p = g.player, a = Math.round(Math.atan2(held.ay - p.y, held.ax - p.x) / (Math.PI / 4)) * Math.PI / 4; held.ax = p.x + Math.cos(a) * 300; held.ay = p.y + Math.sin(a) * 300; }
         if (st.chase && g.enemies.length) { const p = g.player, e = g.enemies[0], d = Math.hypot(e.x - p.x, e.y - p.y); if (d > st.chase) { held.mx = (held.mx + (e.x - p.x) / d) / 2; held.my = (held.my + (e.y - p.y) / d) / 2; } }
