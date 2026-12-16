@@ -402,7 +402,11 @@ function tickInner(now) {
   // the backbuffer resolution (down to 60%). Recovers when there is headroom again.
   if (!HQ && !document.hidden) {
     if (fpsAvg < 52) { lowFrames++; highFrames = 0; } else if (fpsAvg > 58) { highFrames++; lowFrames = 0; }
-    if (lowFrames > 90) { lowFrames = 0; if (R.quality > 0.55) R.quality = Math.max(0.35, R.quality - 0.15); else if (R.renderScale > 0.6) R.setRenderScale(R.renderScale - 0.1); }
+    // very slow machines (<35 fps) converge fast: big steps every 0.5 s instead of small steps every 1.5 s
+    const slowM = fpsAvg < 35;
+    if (lowFrames > (slowM ? 30 : 90)) { lowFrames = 0;
+      if (R.quality > 0.55) R.quality = slowM ? 0.55 : Math.max(0.35, R.quality - 0.15);
+      else if (R.renderScale > 0.6) R.setRenderScale(R.renderScale - (slowM ? 0.15 : 0.1)); }
     if (highFrames > 300) { highFrames = 0; if (R.renderScale < 1) R.setRenderScale(R.renderScale + 0.1); else if (R.quality < 1) R.quality = Math.min(1, R.quality + 0.15); }
   }
   if (state !== 'play') {

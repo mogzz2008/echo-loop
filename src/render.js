@@ -813,9 +813,9 @@ export class Renderer {
       this.b1 = document.createElement('canvas'); this.b1.width = w1; this.b1.height = h1; this.b1x = this.b1.getContext('2d');
       this.b2 = document.createElement('canvas'); this.b2.width = w2; this.b2.height = h2; this.b2x = this.b2.getContext('2d');
     }
-    this.b1x.globalCompositeOperation = 'copy'; this.b1x.imageSmoothingQuality = 'high';
+    this.b1x.globalCompositeOperation = 'copy'; this.b1x.imageSmoothingQuality = 'low';
     this.b1x.drawImage(this.c, 0, 0, w1, h1);
-    this.b2x.globalCompositeOperation = 'copy'; this.b2x.imageSmoothingQuality = 'high';
+    this.b2x.globalCompositeOperation = 'copy'; this.b2x.imageSmoothingQuality = 'medium';
     this.b2x.drawImage(this.b1, 0, 0, w2, h2);
     ctx.globalCompositeOperation = 'lighter';
     ctx.imageSmoothingQuality = 'high';
