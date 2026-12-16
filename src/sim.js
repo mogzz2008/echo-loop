@@ -708,7 +708,7 @@ export class Game {
     this.contact(b, Math.hypot(p.x - b.x, p.y - b.y));
   }
 
-  eraseEcho(ec) {
+  eraseEcho(ec, cause = 'wraith') {
     const i = this.echoes.indexOf(ec);
     if (i < 0) return;
     this.echoes.splice(i, 1);
@@ -718,7 +718,7 @@ export class Game {
       for (const o of this.enemies) if (!o.dead && o.spawnT <= 0 && Math.hypot(o.x - ec.x, o.y - ec.y) < R + o.r) this.damage(o, 10 * this.stats.martyr * hpScale(this.wave), 'echo');
       this.emit('martyr', { x: ec.x, y: ec.y, r: R, hue: ec.hue });
     }
-    this.emit('echoLost', { x: ec.x, y: ec.y, hue: ec.hue, n: ec.n });
+    this.emit('echoLost', { x: ec.x, y: ec.y, hue: ec.hue, n: ec.n, cause });
   }
 
   updateEnemyBullets(dt) {
@@ -766,7 +766,7 @@ export class Game {
     if (p.hp <= 0 && this.echoes.length && !this.lastStandUsed) {
       this.lastStandUsed = true;
       const ec = this.echoes[this.echoes.length - 1];
-      this.eraseEcho(ec);
+      this.eraseEcho(ec, 'stand');
       p.hp = 1; p.inv = 2.2; this.hitstop = 0.25; this.slowT = Math.max(this.slowT || 0, 1.0);
       this.ebullets = this.ebullets.filter(b => Math.hypot(b.x - p.x, b.y - p.y) > 320);
       this.feats.lastStands = (this.feats.lastStands || 0) + 1;

@@ -29,7 +29,7 @@ export class Renderer {
     this.pl = new Float32Array(MAX_P); this.pml = new Float32Array(MAX_P); this.ps = new Float32Array(MAX_P); this.pk = new Uint8Array(MAX_P);
     this.pc = new Array(MAX_P).fill('#fff'); this.pd = new Float32Array(MAX_P);
     this.rings = [];
-    this.lasers = []; this.rewindLine = null; this.cam = { x: 0, y: 0 };
+    this.lasers = []; this.rewindLine = null; this.cam = { x: 0, y: 0 }; this.after = []; this.standT = 0;
     // warp grid
     this.gs = 50; this.gc = Math.round(W / this.gs) + 1; this.gr = Math.round(H / this.gs) + 1;
     const n = this.gc * this.gr;
@@ -164,7 +164,7 @@ export class Renderer {
       case 'dartGo': this.burst(ev.x, ev.y, COLORS.dart, 8, 200, 0.25, 2); break;
       case 'echoLost':
         this.burst(ev.x, ev.y, echoColor(ev.hue), 50, 500, 0.9, 2.4); this.ring(ev.x, ev.y, echoColor(ev.hue), 10, 160, 0.5, 4);
-        this.text(ev.x, ev.y - 30, `ECHO ${ev.n} ERASED`, echoColor(ev.hue), 18, 1.4); this.addShake(0.3);
+        if (ev.cause !== 'stand') this.text(ev.x, ev.y - 30, `ECHO ${ev.n} ERASED`, echoColor(ev.hue), 18, 1.4); this.addShake(0.3);
         break;
       case 'waveStart': {
         const n = ev.n;
@@ -211,12 +211,18 @@ export class Renderer {
         this.ring(ev.fx, ev.fy, col, 10, ev.r, 0.4, 5); this.burst(ev.fx, ev.fy, col, 26, 380, 0.5, 2.2);
         this.ring(ev.tx, ev.ty, '#ffffff', 70, 6, 0.3, 3); this.burst(ev.tx, ev.ty, '#ffffff', 16, 300, 0.4, 2);
         this.rewindLine = { fx: ev.fx, fy: ev.fy, tx: ev.tx, ty: ev.ty, t: 0.35 }; this.warp(ev.tx, ev.ty, 600, 240); this.addShake(0.2);
+        for (let k = 0; k <= 6; k++) { const f = k / 6; this.after.push({ x: ev.fx + (ev.tx - ev.fx) * f, y: ev.fy + (ev.ty - ev.fy) * f, a: g.player.aim, t: 0.25 + f * 0.25, ml: 0.5, col }); }
+        this.flash = Math.max(this.flash, 0.12); this.flashColor = '200,140,255';
         this.text(ev.tx, ev.ty - 30, 'SWAP', col, 18, 0.6); break;
       }
       case 'lastStand': {
         const col = echoColor(ev.hue);
         this.ring(ev.x, ev.y, '#ffffff', 10, 340, 0.8, 8); this.burst(ev.ex, ev.ey, col, 90, 700, 1.1, 3); this.warp(ev.x, ev.y, 1400, 420);
         this.flash = 0.6; this.flashColor = '255,255,255'; this.addShake(0.8);
+        // the echo shatters and its pieces fly into you
+        for (let k = 0; k < 24; k++) { const a = k / 24 * TAU; this.particle(0, ev.ex + Math.cos(a) * 20, ev.ey + Math.sin(a) * 20, (ev.x - ev.ex) * 1.6 + Math.cos(a) * 120, (ev.y - ev.ey) * 1.6 + Math.sin(a) * 120, 0.6, 3, col); }
+        this.ring(ev.ex, ev.ey, col, 60, 4, 0.5, 4); this.after.push({ x: ev.ex, y: ev.ey, a: 0, t: 1.2, ml: 1.2, col, big: true });
+        this.standT = 1.6;
         this.setBanner('LAST STAND', `Echo ${ev.n} died in your place`, col, 2.0); break;
       }
       case 'explode': this.ring(ev.x, ev.y, '#ffb347', 10, ev.r, 0.4, 6); this.burst(ev.x, ev.y, '#ff7a2a', 40, 520, 0.6, 2.6); this.puff(ev.x, ev.y, '#ff5a2a', 6, 80, 0.5, 40); this.warp(ev.x, ev.y, 900, 260); this.addShake(0.35); break;
@@ -288,6 +294,11 @@ export class Renderer {
     if (!opts.noHud) this.drawHud(ctx, g);
     if (this.banner && !opts.noHud) this.drawBanner(ctx);
     if (this.cine) this.drawCine(ctx, cw, ch, dt);
+    if (this.standT > 0) { // Last Stand: desaturating white veil + heartbeat ring
+      this.standT -= dt; const k = this.standT / 1.6;
+      ctx.globalCompositeOperation = 'saturation'; ctx.globalAlpha = k * 0.8; ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, cw, ch);
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    }
     const T5 = P && P();
     if (this.post) { if (this.post.on !== (this.quality > 0.45)) this.post.setVisible(this.quality > 0.45); if (this.post.on) this.post.draw(dt, this.shake + this.flash); }
     if (P) { const T6 = P(), pr = this.prof || (this.prof = { bg: [], world: [], fx: [], bloom: [], hud: [], post: [] });
@@ -491,6 +502,13 @@ export class Renderer {
       ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd23f'; ctx.fillText('YOU, 1.5s AGO', gh.x, gh.y - 22);
       ctx.globalAlpha = 1;
     }
+    for (const af of this.after) {
+      af.t -= dt; if (af.t <= 0) continue; const k = af.t / af.ml;
+      ctx.globalAlpha = k * 0.7; ctx.strokeStyle = af.col; ctx.lineWidth = 2;
+      this.shipPath(ctx, af.x, af.y, af.a, af.big ? 14 + (1 - k) * 30 : 13); ctx.stroke();
+      ctx.drawImage(this.glow(af.col, 32), af.x - 22, af.y - 22, 44, 44);
+    }
+    ctx.globalAlpha = 1; this.after = this.after.filter(a => a.t > 0);
     if (this.rewindLine) {
       const r = this.rewindLine; r.t -= dt;
       ctx.strokeStyle = `rgba(184,247,255,${Math.max(0, r.t / 0.35)})`; ctx.lineWidth = 6; ctx.setLineDash([4, 8]);

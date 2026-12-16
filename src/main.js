@@ -88,7 +88,7 @@ function buildTitle() {
   const db = save.daily[d.key];
   $('#bestLine').textContent = save.runs
     ? `Best ${save.best.toLocaleString('en-US')} · furthest wave ${save.bestWave}${save.wins ? ` · ${save.wins} win${save.wins > 1 ? 's' : ''}` : ''}${db ? ` · today's daily ${db.toLocaleString('en-US')}` : ''}`
-    : 'First loop. Survive ten waves and beat the Paradox.';
+    : 'First loop. Survive 12 waves and burn the Archivist.';
 }
 for (const m of document.querySelectorAll('.mode')) m.onclick = () => { mode = m.dataset.mode; A.init(); A.play({ type: 'ui' }); buildTitle(); };
 
@@ -371,7 +371,7 @@ function consume(g, withAudio) {
     if (ev.type === 'waveEnd') upgradeAt = performance.now() + 900;
     if (ev.type === 'victory') overAt = performance.now() + 1800;
     if (ev.type === 'death') overAt = performance.now() + 1100;
-    if (ev.type === 'echoLost') hint(`A Wraith erased Echo ${ev.n}. Shoot Wraiths before they reach your echoes.`, 3500);
+    if (ev.type === 'echoLost' && ev.cause === 'wraith') hint(`A Wraith erased Echo ${ev.n}. Shoot Wraiths before they reach your echoes.`, 3500);
   }
   g.events.length = 0;
 }
