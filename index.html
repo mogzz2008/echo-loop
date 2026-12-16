@@ -25,6 +25,7 @@
     <button class="mode sel" data-mode="std">Standard run</button>
     <button class="mode" data-mode="daily">Daily Loop <small id="dailyKey"></small></button>
   </div>
+  <div id="mods" class="mods"></div>
   <button id="play" class="big">PLAY <kbd>Enter</kbd></button>
   <p id="bestLine" class="best"></p>
   <div class="how">
@@ -83,6 +84,7 @@
     <label>Effects <input type="range" min="0" max="1" step="0.05" data-set="sfx"></label>
     <label class="chk"><input type="checkbox" data-set="autofire"> Auto-fire <kbd>F</kbd></label>
     <label class="chk"><input type="checkbox" data-set="reduceShake"> Reduce screen shake</label>
+    <label class="chk"><input type="checkbox" data-set="showFps"> Show FPS / frame time (or press <kbd>`</kbd>)</label>
     <label class="chk"><input type="checkbox" data-set="assist"> Assist mode (+2 hearts, slower enemy shots; scores not posted)</label>
     <label class="chk"><input type="checkbox" data-set="muted"> Mute <kbd>M</kbd></label>
   </div>
@@ -109,6 +111,7 @@
 
 <div id="hint"></div>
 <div id="toast"></div>
+<div id="fps" hidden></div>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

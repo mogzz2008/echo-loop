@@ -116,3 +116,9 @@ input[type=checkbox] { accent-color: var(--cy); width: 18px; height: 18px; }
 @keyframes hookIn { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
 @keyframes blink { 50% { opacity: .2; } }
 @media (max-height: 760px) { .hook li { padding: 6px 10px 6px 40px; } .hook span { display: none; } }
+
+.mods { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.modc { background: rgba(255,255,255,.05); color: #d7def8; border: 1px dashed rgba(255,255,255,.2); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.modc b { color: #fff27a; } .modc.on { border-style: solid; border-color: #ff6bd6; color: #fff; box-shadow: 0 0 14px rgba(255,107,214,.35); }
+.modc.locked { opacity: .45; cursor: not-allowed; } .modc small { color: #9aa6d0; }
+#fps { position: fixed; left: 8px; bottom: 8px; z-index: 50; font: 600 12px ui-monospace, monospace; color: #9dff4f; background: rgba(0,0,0,.6); padding: 4px 8px; border-radius: 6px; pointer-events: none; }

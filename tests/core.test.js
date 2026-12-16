@@ -303,3 +303,17 @@ test('phase swap moves you onto an echo; last stand spends an echo instead of yo
   g.player.inv = 0; g.hurtPlayer(g.player.x + 10, g.player.y);
   assert.equal(g.phase, 'dead');
 });
+
+test('run modifiers: glass = 1 heart, storm = +2 echo slots and tougher enemies, mirror flips odd echoes, scores scale', async () => {
+  const { MODS, modScoreMul } = await import('../src/sim.js');
+  assert.equal(MODS.length, 3);
+  const glass = new Game({ seed: 2, mods: ['glass'] }); assert.equal(glass.stats.maxHp, 1); assert.equal(glass.scoreMul, 2);
+  const storm = new Game({ seed: 2, mods: ['storm'] }), base = new Game({ seed: 2 });
+  assert.equal(storm.stats.maxEchoes, base.stats.maxEchoes + 2);
+  assert.ok(storm.makeEnemy('drifter', 0, 0).hp > base.makeEnemy('drifter', 0, 0).hp);
+  assert.equal(modScoreMul(['glass', 'storm']), 3);
+  const m = new Game({ seed: 2, mods: ['mirror'] });
+  const rec = { x: new Float32Array(10).fill(100), y: new Float32Array(10).fill(50), a: new Float32Array(10), f: new Uint8Array(10) };
+  const e = { rec, len: 10, n: 1 }; m.placeEcho(e); assert.equal(e.x, W - 100);
+  const e2 = { rec, len: 10, n: 2 }; m.placeEcho(e2); assert.equal(e2.x, 100);
+});

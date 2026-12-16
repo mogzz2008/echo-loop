@@ -301,8 +301,9 @@ export class Renderer {
     }
     const T5 = P && P();
     if (this.post) { if (this.post.on !== (this.quality > 0.45)) this.post.setVisible(this.quality > 0.45); if (this.post.on) this.post.draw(dt, this.shake + this.flash); }
-    if (P) { const T6 = P(), pr = this.prof || (this.prof = { bg: [], world: [], fx: [], bloom: [], hud: [], post: [] });
-      pr.bg.push(T1 - T0); pr.world.push(T2 - T1); pr.fx.push(T3 - T2); pr.bloom.push(T4 - T3); pr.hud.push(T5 - T4); pr.post.push(T6 - T5); }
+    if (P) { const T6 = P(); if (!(this.post && this.post.on)) this.ctx.getImageData(0, 0, 1, 1); // force the 2D raster so its cost is measured
+      const T7 = P(), pr = this.prof || (this.prof = { bg: [], world: [], fx: [], bloom: [], hud: [], post: [], raster: [] });
+      pr.bg.push(T1 - T0); pr.world.push(T2 - T1); pr.fx.push(T3 - T2); pr.bloom.push(T4 - T3); pr.hud.push(T5 - T4); pr.post.push(T6 - T5); pr.raster.push(T7 - T6); }
   }
   // Boss intro: letterbox bars + name card, ~2.6 s.
   drawCine(ctx, cw, ch, dt) {
@@ -853,6 +854,7 @@ export class Renderer {
     const cx = this.c.width / 2;
     const wl = g.endless ? `ENDLESS ${g.wave}` : `WAVE ${g.wave}/12`;
     ctx.fillText(wl, cx, 32 * ui);
+    if (g.mods && g.mods.size) { ctx.font = `800 ${11 * ui}px system-ui, sans-serif`; ctx.fillStyle = '#ff6bd6'; ctx.fillText([...g.mods].map(m => m.toUpperCase()).join(' · ') + ` · SCORE ×${g.scoreMul.toFixed(1)}`, cx, 68 * ui); }
     if (g.phase === 'wave' && !isBossWave(g.wave)) {
       const left = Math.max(0, (g.waveDur || WAVE_TIME) - g.waveT);
       ctx.font = `600 ${14 * ui}px system-ui, sans-serif`; ctx.fillStyle = left < 4 ? '#fff27a' : 'rgba(232,251,255,0.7)';

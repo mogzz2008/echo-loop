@@ -1,5 +1,5 @@
 // Boot, input, screens, persistence and the frame loop.
-import { Game, DT, W, H } from './sim.js';
+import { Game, DT, W, H, MODS } from './sim.js';
 import { Renderer, COLORS } from './render.js';
 import { Audio } from './audio.js';
 import { CORES, UPGRADES, upgradeById } from './upgrades.js';
@@ -20,7 +20,7 @@ const A = new Audio();
 // ---------- persistence ----------
 const SAVE_KEY = 'echoloop.v1';
 const DEFAULT_SAVE = { best: 0, bestWave: 0, wins: 0, runs: 0, unlocked: { pulse: true }, daily: {}, core: 'pulse',
-  settings: { master: 0.8, music: 0.7, sfx: 0.8, autofire: true, reduceShake: false, assist: false, muted: false }, seenTutorial: false };
+  settings: { master: 0.8, music: 0.7, sfx: 0.8, autofire: true, reduceShake: false, assist: false, showFps: false, muted: false }, seenTutorial: false };
 let save = loadSave();
 function loadSave() {
   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s) return { ...DEFAULT_SAVE, ...s, settings: { ...DEFAULT_SAVE.settings, ...s.settings }, unlocked: { pulse: true, ...s.unlocked } }; } catch {}
@@ -47,7 +47,7 @@ if (hostedOnOpenGame) {
   document.head.appendChild(s);
 }
 function submitScore(sum) {
-  if (!og || sum.daily || (game && game.assist) || SEEDWORD) return;
+  if (!og || sum.daily || (game && (game.assist || game.mods.size)) || SEEDWORD) return;
   try {
     og.leaderboard('score').submit(sum.score).catch(() => {});
     og.leaderboard('waves').submit(sum.wave).catch(() => {});
@@ -85,6 +85,10 @@ function buildTitle() {
   const d = dailySeed();
   $('#dailyKey').textContent = d.key;
   for (const m of document.querySelectorAll('.mode')) m.classList.toggle('sel', m.dataset.mode === mode);
+  const feats = save.feats || {}; save.mods = save.mods || {};
+  $('#mods').innerHTML = MODS.map(m => { const ok = !!feats[m.needFeat], on = ok && save.mods[m.id];
+    return `<button class="modc${on ? ' on' : ''}${ok ? '' : ' locked'}" data-mod="${m.id}" title="${m.desc}">${m.name} <b>×${m.mul}</b>${ok ? '' : ' <small>🔒 ' + (m.needFeat === 'loop' ? 'win a run' : m.needFeat === 'warden' ? 'beat the Warden' : 'beat the Paradox') + '</small>'}</button>`; }).join('');
+  for (const b of document.querySelectorAll('#mods .modc')) b.onclick = () => { const m = MODS.find(x => x.id === b.dataset.mod); if (!feats[m.needFeat]) { A.play({ type: 'uiBad' }); toast(m.desc); return; } save.mods[m.id] = !save.mods[m.id]; persist(); A.play({ type: 'ui' }); toast(`${m.name} ${save.mods[m.id] ? 'ON' : 'off'} — ${m.desc}`); buildTitle(); };
   const db = save.daily[d.key];
   $('#bestLine').textContent = save.runs
     ? `Best ${save.best.toLocaleString('en-US')} · furthest wave ${save.bestWave}${save.wins ? ` · ${save.wins} win${save.wins > 1 ? 's' : ''}` : ''}${db ? ` · today's daily ${db.toLocaleString('en-US')}` : ''}`
@@ -106,7 +110,8 @@ function startRun() {
   A.init();
   const d = dailySeed();
   const seed = mode === 'daily' ? d.seed : SEEDWORD ? hashString('seed:' + SEEDWORD) : (Math.random() * 1e9) >>> 0;
-  game = new Game({ seed, core: selCore, daily: mode === 'daily', assist: !!save.settings.assist });
+  const mods = mode === 'daily' ? [] : MODS.filter(m => (save.mods || {})[m.id] && (save.feats || {})[m.needFeat]).map(m => m.id);
+  game = new Game({ seed, core: selCore, daily: mode === 'daily', assist: !!save.settings.assist, mods });
   game.coreColor = (CORES.find(c => c.id === selCore) || CORES[0]).color;
   const skin = SKINS.find(k => k.id === save.skin);
   if (skin && skin.color && Object.keys(save.feats || {}).length >= skin.need) game.coreColor = skin.color;
@@ -300,6 +305,7 @@ addEventListener('keydown', (e) => {
     if (k === 'KeyE' && $('#endless').style.display !== 'none') $('#endless').click();
     if (k === 'Escape') toTitle();
   }
+  if (k === 'Backquote') { save.settings.showFps = !save.settings.showFps; persist(); syncSettings(); }
   if (k === 'KeyM') { save.settings.muted = !save.settings.muted; applySettings(); persist(); toast(save.settings.muted ? 'Sound off' : 'Sound on'); }
   if (k === 'KeyF') { save.settings.autofire = !save.settings.autofire; persist(); toast('Auto-fire ' + (save.settings.autofire ? 'ON' : 'OFF — hold left click to fire')); }
 });
@@ -376,8 +382,18 @@ function consume(g, withAudio) {
   g.events.length = 0;
 }
 
+const fpsEl = $('#fps'); let fpsShownAt = 0, workMs = 0;
 function tick(now) {
   requestAnimationFrame(tick);
+  const tw0 = performance.now();
+  try { tickInner(now); } finally {
+    workMs = workMs * 0.9 + (performance.now() - tw0) * 0.1;
+    if (save.settings.showFps) { if (now - fpsShownAt > 250) { fpsShownAt = now; fpsEl.hidden = false;
+      fpsEl.textContent = `${fpsAvg.toFixed(0)} fps · ${workMs.toFixed(1)} ms/frame · ${R.c.width}×${R.c.height} (${Math.round(R.renderScale * 100)}%) · q ${R.quality.toFixed(2)} · ${R.post && R.post.on ? 'WebGL FX' : '2D FX'}${HQ ? ' · hq' : ''}`; } }
+    else if (!fpsEl.hidden) fpsEl.hidden = true;
+  }
+}
+function tickInner(now) {
   let dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   fpsAvg = fpsAvg * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;

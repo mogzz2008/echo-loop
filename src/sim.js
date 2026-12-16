@@ -27,13 +27,24 @@ export const ENEMY = {
 
 const PLAYER_R = 13, PLAYER_HIT_R = 9;
 
+// Unlockable run modifiers: harder or stranger loops for a bigger score.
+export const MODS = [
+  { id: 'glass', name: 'Glass Loop', desc: 'One heart. Every hit is a Last Stand or the end.', mul: 2, needFeat: 'warden' },
+  { id: 'mirror', name: 'Mirror Loop', desc: 'Odd echoes replay your loops mirrored left-right.', mul: 1.3, needFeat: 'paradox' },
+  { id: 'storm', name: 'Echo Storm', desc: '+2 echo slots, enemies have 35% more HP.', mul: 1.5, needFeat: 'loop' },
+];
+export function modScoreMul(mods = []) { return MODS.filter(m => mods.includes(m.id)).reduce((a, m) => a * m.mul, 1); }
+
 export class Game {
-  constructor({ seed = 1, core = 'pulse', daily = false, assist = false } = {}) {
+  constructor({ seed = 1, core = 'pulse', daily = false, assist = false, mods = [] } = {}) {
     this.seed = seed; this.core = core; this.daily = daily; this.assist = assist;
+    this.mods = new Set(mods); this.scoreMul = modScoreMul(mods);
     this.rng = new RNG(seed);
     this.offerRng = new RNG((seed ^ 0x9e3779b9) >>> 0);
     this.stats = baseStats(core);
     if (assist) this.stats.maxHp += 2;
+    if (this.mods.has('glass')) this.stats.maxHp = 1;
+    if (this.mods.has('storm')) this.stats.maxEchoes += 2;
     this.levels = {};
     this.player = { x: W / 2, y: H / 2, vx: 0, vy: 0, r: PLAYER_R, hp: this.stats.maxHp, aim: 0, fireCd: 0,
       inv: 0, dashT: 0, dashCd: 0, dashDx: 1, dashDy: 0, novaT: 2, firing: false, rewindCd: 0, swapCd: 0 };
@@ -81,6 +92,7 @@ export class Game {
     const i = Math.floor(this.waveT / DT) % e.len;
     e.px = e.x; e.py = e.y;
     e.x = e.rec.x[i]; e.y = e.rec.y[i]; e.aim = e.rec.a[i]; e.firing = e.rec.f[i] === 1;
+    if (this.mods.has('mirror') && e.n % 2 === 1) { e.x = W - e.x; e.aim = Math.PI - e.aim; } // odd echoes replay mirrored
   }
 
   // ---------- main step ----------
@@ -351,7 +363,7 @@ export class Game {
       this.kills++;
       this.combo++; this.comboT = 2.2; this.bestCombo = Math.max(this.bestCombo, this.combo);
       if (this.stats.bloodloop && this.combo === 30 && !this.healedWave && this.player.hp < this.stats.maxHp) { this.player.hp++; this.healedWave = true; this.emit('heal', { x: this.player.x, y: this.player.y }); }
-      const pts = Math.round(def.score * this.mult);
+      const pts = Math.round(def.score * this.mult * this.scoreMul);
       this.score += pts;
       for (let i = 0; i < def.shard; i++) {
         const a = this.rng.next() * Math.PI * 2, sp = 60 + this.rng.next() * 140;
@@ -393,7 +405,7 @@ export class Game {
   // ---------- enemies ----------
   makeEnemy(type, x, y, spawnT = 0.7) {
     const d = ENEMY[type];
-    const hp = d.hp * hpScale(this.wave) * (this.daily ? 1.05 : 1);
+    const hp = d.hp * hpScale(this.wave) * (this.daily ? 1.05 : 1) * (this.mods.has('storm') ? 1.35 : 1);
     const e = { id: this.nextId++, type, x, y, vx: 0, vy: 0, r: d.r, hp, maxHp: hp, speed: d.speed * (1.08 + Math.min(0.3, this.wave * 0.02)),
       spawnT, t: this.rng.next() * 10, state: 0, stateT: 0, flash: 0, face: 0, boss: false, dead: false, tetherFx: 0 };
     this.enemies.push(e);
@@ -871,7 +883,7 @@ export class Game {
     this.bullets = [];
     for (const s of this.shards) { this.bank += s.v; this.score += 5 * s.v; }
     this.shards = [];
-    const bonus = 100 * this.wave;
+    const bonus = Math.round(100 * this.wave * this.scoreMul);
     this.score += bonus;
     let newEcho = null;
     if (this.rec.len > 60) {
