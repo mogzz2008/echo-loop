@@ -342,11 +342,12 @@ addEventListener('pointerdown', () => A.init(), { once: false });
 // ?autoplay lets the built-in autopilot play the real game (trailer capture and smoke tests).
 const HQ = new URLSearchParams(location.search).has('hq');
 // Weak-laptop memory: reuse the quality the governor settled on last visit (if within 14 days), unless ?hq.
-let perfDirty = false, perfSavedAt = 0;
+let perfDirty = false, perfSavedAt = 0, recBlock = 0, scaleCap = 1; // recBlock: after a quality drop, skip the next 2 recovery windows; scaleCap: do not climb back to a render scale that already proved too slow this session
 if (!HQ && save.perf && Date.now() - (save.perf.at || 0) < 14 * 864e5) {
   const q = +save.perf.q, sc = +save.perf.s;
   if (q >= 0.35 && q <= 1) R.quality = q;
-  if (sc >= 0.45 && sc < 1) R.setRenderScale(sc);
+  if (sc >= 0.35 && sc < 1) { R.setRenderScale(sc); scaleCap = R.renderScale; }
+  if (save.perf.fx) R.lowFx = true;
 }
 const AUTOPLAY = new URLSearchParams(location.search).has('autoplay');
 function readInput() {
@@ -410,14 +411,16 @@ function tickInner(now) {
   // the backbuffer resolution (down to 60%). Recovers when there is headroom again.
   if (!HQ && !document.hidden) {
     // remember the settled quality so the next visit on a weak laptop starts there instead of re-converging
-    if (perfDirty && now - perfSavedAt > 4000) { perfDirty = false; perfSavedAt = now; save.perf = { q: R.quality, s: R.renderScale, at: Date.now() }; persist(); }
-    if (fpsAvg < 52) { lowFrames++; highFrames = 0; } else if (fpsAvg > 58) { highFrames++; lowFrames = 0; }
+    if (perfDirty && now - perfSavedAt > 4000) { perfDirty = false; perfSavedAt = now; save.perf = { q: R.quality, s: R.renderScale, fx: R.lowFx ? 1 : 0, at: Date.now() }; persist(); }
+    if (fpsAvg < 55) { lowFrames++; highFrames = 0; } else if (fpsAvg > 58) { highFrames++; lowFrames = 0; }
     // very slow machines (<35 fps) converge fast: big steps every 0.5 s instead of small steps every 1.5 s
     const slowM = fpsAvg < 35;
     if (lowFrames > (slowM ? 30 : 90)) { lowFrames = 0;
       if (R.quality > 0.55) R.quality = slowM ? 0.55 : Math.max(0.35, R.quality - 0.15);
-      else if (R.renderScale > 0.5) R.setRenderScale(Math.max(0.45, R.renderScale - (slowM ? 0.15 : 0.1))); perfDirty = true; }
-    if (highFrames > 300) { highFrames = 0; perfDirty = true; if (R.renderScale < 1) R.setRenderScale(R.renderScale + 0.1); else if (R.quality < 1) R.quality = Math.min(1, R.quality + 0.15); }
+      else if (!R.lowFx && R.post && R.post.ok) R.lowFx = true; // step 2: drop the WebGL post pass (its canvas upload is the costly part) for the plain 2D output
+      else if (R.renderScale > 0.36) R.setRenderScale(Math.max(0.35, R.renderScale - (slowM ? 0.15 : 0.1))); perfDirty = true; recBlock = 2; scaleCap = R.renderScale; }
+    if (highFrames > 300 && recBlock > 0) { highFrames = 0; recBlock--; }
+    else if (highFrames > 300) { highFrames = 0; perfDirty = true; if (R.renderScale < 1 && R.renderScale + 0.1 <= scaleCap + 0.001) R.setRenderScale(R.renderScale + 0.1); else if (R.renderScale < 1) { /* tried this scale before and it was too slow */ } else if (R.lowFx && scaleCap >= 1) R.lowFx = false; else if (R.quality < 1 && scaleCap >= 1) R.quality = Math.min(1, R.quality + 0.15); }
   }
   if (state !== 'play') {
     const gp = readPad();

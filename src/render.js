@@ -53,7 +53,7 @@ export class Renderer {
     this.view = Math.min(this.c.width / (W + margin * 2), this.c.height / (H + margin * 2 + 50 * scale));
     this.ox = (this.c.width - W * this.view) / 2;
     this.oy = (this.c.height - H * this.view) / 2 + 18 * scale;
-    this.vignette = null;
+    this.vignette = null; this.bgDirty = true;
   }
 
   // map a CSS-pixel point to world coordinates (for mouse aim)
@@ -262,9 +262,14 @@ export class Renderer {
     const P = this.profOn ? performance.now.bind(performance) : null, T0 = P && P();
     // arena floor + nebula, painted into a quarter-res layer and blitted once (6 full-screen fills -> 1)
     if (!this.bg) { this.bg = document.createElement('canvas'); this.bg.width = W / 4; this.bg.height = H / 4; this.bgx = this.bg.getContext('2d'); }
+    // low-quality tier: the nebula drifts very slowly, so repaint the quarter-res layer every 3rd frame only
+    this.bgN = (this.bgN || 0) + 1;
+    const bgKey = `${g.boss ? 1 : 0}:${Math.floor((g.wave - 1) / 3)}`;
+    if (this.quality > 0.55 || this.bgN % 3 === 1 || bgKey !== this.bgKey || this.bgDirty) { this.bgKey = bgKey; this.bgDirty = false;
     { const bx = this.bgx; bx.setTransform(0.25, 0, 0, 0.25, 0, 0); bx.globalCompositeOperation = 'source-over';
       if (!this.floorGrad) { this.floorGrad = bx.createRadialGradient(W / 2, H / 2, 50, W / 2, H / 2, W * 0.7); this.floorGrad.addColorStop(0, '#0b1030'); this.floorGrad.addColorStop(1, '#05060f'); }
       bx.fillStyle = this.floorGrad; bx.fillRect(0, 0, W, H); bx.globalCompositeOperation = 'lighter'; this.drawNebula(bx, g); }
+    }
     ctx.drawImage(this.bg, 0, 0, W, H);
 
     ctx.globalCompositeOperation = 'lighter';
@@ -307,7 +312,7 @@ export class Renderer {
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     }
     const T5 = P && P();
-    if (this.post) { if (this.post.on !== (this.quality > 0.45)) this.post.setVisible(this.quality > 0.45); if (this.post.on) this.post.draw(dt, this.shake + this.flash); }
+    if (this.post) { const wantPost = this.quality > 0.45 && !this.lowFx; if (this.post.on !== wantPost) this.post.setVisible(wantPost); if (this.post.on) this.post.draw(dt, this.shake + this.flash); }
     if (P) { const T6 = P(); if (!(this.post && this.post.on)) this.ctx.getImageData(0, 0, 1, 1); // force the 2D raster so its cost is measured
       const T7 = P(), pr = this.prof || (this.prof = { bg: [], world: [], fx: [], bloom: [], hud: [], post: [], raster: [] });
       pr.bg.push(T1 - T0); pr.world.push(T2 - T1); pr.fx.push(T3 - T2); pr.bloom.push(T4 - T3); pr.hud.push(T5 - T4); pr.post.push(T6 - T5); pr.raster.push(T7 - T6); }
@@ -362,7 +367,7 @@ export class Renderer {
     ctx.shadowBlur = 0; ctx.font = `700 ${24 * u}px system-ui, sans-serif`; ctx.fillStyle = c.col; ctx.fillText(c.sub.toUpperCase(), x + slide, y + 56 * u);
     ctx.globalAlpha = 1;
   }
-  setRenderScale(s) { s = Math.max(0.45, Math.min(1, s)); if (Math.abs(s - this.renderScale) < 0.01) return; this.renderScale = s; this.resize(); }
+  setRenderScale(s) { s = Math.max(0.3, Math.min(1, s)); if (Math.abs(s - this.renderScale) < 0.01) return; this.renderScale = s; this.resize(); }
 
   stepFx(g, dt) {
     this.shake = Math.max(0, this.shake - dt * 1.8);
