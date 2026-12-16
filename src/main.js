@@ -346,7 +346,7 @@ let perfDirty = false, perfSavedAt = 0;
 if (!HQ && save.perf && Date.now() - (save.perf.at || 0) < 14 * 864e5) {
   const q = +save.perf.q, sc = +save.perf.s;
   if (q >= 0.35 && q <= 1) R.quality = q;
-  if (sc >= 0.6 && sc < 1) R.setRenderScale(sc);
+  if (sc >= 0.45 && sc < 1) R.setRenderScale(sc);
 }
 const AUTOPLAY = new URLSearchParams(location.search).has('autoplay');
 function readInput() {
@@ -416,7 +416,7 @@ function tickInner(now) {
     const slowM = fpsAvg < 35;
     if (lowFrames > (slowM ? 30 : 90)) { lowFrames = 0;
       if (R.quality > 0.55) R.quality = slowM ? 0.55 : Math.max(0.35, R.quality - 0.15);
-      else if (R.renderScale > 0.6) R.setRenderScale(R.renderScale - (slowM ? 0.15 : 0.1)); perfDirty = true; }
+      else if (R.renderScale > 0.5) R.setRenderScale(Math.max(0.45, R.renderScale - (slowM ? 0.15 : 0.1))); perfDirty = true; }
     if (highFrames > 300) { highFrames = 0; perfDirty = true; if (R.renderScale < 1) R.setRenderScale(R.renderScale + 0.1); else if (R.quality < 1) R.quality = Math.min(1, R.quality + 0.15); }
   }
   if (state !== 'play') {

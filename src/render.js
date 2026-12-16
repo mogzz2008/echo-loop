@@ -217,8 +217,7 @@ export class Renderer {
       }
       case 'echoCombo': {
         const ch = ev.chain, col = ch >= 3 ? '#fff27a' : '#d9a6ff';
-        this.text(ev.x, ev.y - 46, ch > 1 ? `ECHO COMBO x${ch}` : 'ECHO COMBO', col, 22 + Math.min(ch, 4) * 2, 1.3);
-        this.text(ev.x, ev.y - 24, `${ev.kills} kills · swap -${ev.refund.toFixed(0)}s · +${ev.bonus}`, '#ffffffcc', 13, 1.1);
+        this.comboCall = { t: 0, life: 1.6, title: ch > 1 ? `ECHO COMBO x${ch}` : 'ECHO COMBO', sub: `${ev.kills} kills · swap -${ev.refund.toFixed(1).replace(/\.0$/, '')}s · +${ev.bonus}`, col };
         this.ring(ev.x, ev.y, col, 14, 120 + ch * 30, 0.4, 4); this.flash = Math.max(this.flash, 0.1); this.flashColor = '217,166,255';
         break;
       }
@@ -301,6 +300,7 @@ export class Renderer {
     if (!opts.noHud) this.drawHud(ctx, g);
     if (this.banner && !opts.noHud) this.drawBanner(ctx);
     if (this.cine) this.drawCine(ctx, cw, ch, dt);
+    if (this.comboCall && !opts.noHud) this.drawComboCall(ctx, cw, ch, dt);
     if (this.standT > 0) { // Last Stand: desaturating white veil + heartbeat ring
       this.standT -= dt; const k = this.standT / 1.6;
       ctx.globalCompositeOperation = 'saturation'; ctx.globalAlpha = k * 0.8; ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, cw, ch);
@@ -312,6 +312,42 @@ export class Renderer {
       const T7 = P(), pr = this.prof || (this.prof = { bg: [], world: [], fx: [], bloom: [], hud: [], post: [], raster: [] });
       pr.bg.push(T1 - T0); pr.world.push(T2 - T1); pr.fx.push(T3 - T2); pr.bloom.push(T4 - T3); pr.hud.push(T5 - T4); pr.post.push(T6 - T5); pr.raster.push(T7 - T6); }
   }
+  // Echo Combo callout: big centered title in the upper third, punchy overshoot scale + glow burst.
+  drawComboCall(ctx, cw, ch, dt) {
+    const c = this.comboCall; c.t += dt;
+    if (c.t > c.life) { this.comboCall = null; return; }
+    const ui = Math.max(0.6, Math.min(1.6, ch / 720));
+    const inT = Math.min(1, c.t / 0.28), outT = Math.max(0, Math.min(1, (c.life - c.t) / 0.35));
+    // overshoot ease
+    const e = 1 + 2.2 * Math.pow(inT - 1, 3) + 1.2 * Math.pow(inT - 1, 2);
+    const scale = (0.4 + 0.6 * e) * (1 + 0.08 * (1 - outT));
+    const cx = cw / 2, cy = ch * 0.27 - (1 - outT) * 20 * ui;
+    ctx.save();
+    ctx.globalAlpha = outT;
+    ctx.translate(cx, cy); ctx.scale(scale, scale);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const size = 64 * ui;
+    ctx.font = `900 ${size}px system-ui, "Segoe UI", sans-serif`;
+    // glow burst: strongest right after the pop
+    const glow = 28 + 40 * Math.max(0, 1 - c.t / 0.5);
+    ctx.shadowColor = c.col; ctx.shadowBlur = glow * ui;
+    ctx.lineWidth = 10 * ui; ctx.strokeStyle = 'rgba(5,4,20,0.85)'; ctx.lineJoin = 'round';
+    ctx.strokeText(c.title, 0, 0);
+    ctx.fillStyle = '#ffffff'; ctx.fillText(c.title, 0, 0);
+    ctx.shadowBlur = glow * 0.6 * ui; ctx.fillStyle = c.col; ctx.fillText(c.title, 0, 0);
+    ctx.shadowBlur = 0;
+    // side streaks
+    const w = ctx.measureText(c.title).width / 2, st = (60 + 120 * inT) * ui;
+    ctx.strokeStyle = c.col; ctx.lineWidth = 3 * ui; ctx.globalAlpha = outT * 0.8;
+    for (const sgn of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sgn * (w + 18 * ui), 0); ctx.lineTo(sgn * (w + 18 * ui + st), 0); ctx.stroke(); }
+    ctx.globalAlpha = outT;
+    ctx.font = `800 ${22 * ui}px system-ui, "Segoe UI", sans-serif`;
+    ctx.lineWidth = 6 * ui; ctx.strokeText(c.sub, 0, size * 0.78);
+    ctx.fillStyle = '#ffffff'; ctx.fillText(c.sub, 0, size * 0.78);
+    ctx.restore();
+    ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic';
+  }
+
   // Boss intro: letterbox bars + name card, ~2.6 s.
   drawCine(ctx, cw, ch, dt) {
     const c = this.cine; c.t += dt; const T = 2.6;
@@ -326,7 +362,7 @@ export class Renderer {
     ctx.shadowBlur = 0; ctx.font = `700 ${24 * u}px system-ui, sans-serif`; ctx.fillStyle = c.col; ctx.fillText(c.sub.toUpperCase(), x + slide, y + 56 * u);
     ctx.globalAlpha = 1;
   }
-  setRenderScale(s) { s = Math.max(0.5, Math.min(1, s)); if (Math.abs(s - this.renderScale) < 0.01) return; this.renderScale = s; this.resize(); }
+  setRenderScale(s) { s = Math.max(0.45, Math.min(1, s)); if (Math.abs(s - this.renderScale) < 0.01) return; this.renderScale = s; this.resize(); }
 
   stepFx(g, dt) {
     this.shake = Math.max(0, this.shake - dt * 1.8);

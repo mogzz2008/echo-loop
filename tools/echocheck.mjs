@@ -18,6 +18,6 @@ try {
   await p.evaluate(() => { const g = window.__echo.game, ec = g.echoes[0]; g.player.swapCd = 0; g.phaseSwap({ ax: ec.x, ay: ec.y }); g.swapKills = 4; });
   await p.waitForTimeout(400); await p.screenshot({ path: 'shots/v7-swapmeter.png' });
   await p.evaluate(() => { const g = window.__echo.game; g.swapWin = 0.01; });
-  await p.waitForTimeout(150); await p.screenshot({ path: 'shots/v7-echocombo.png' });
+  await p.waitForTimeout(150); await p.screenshot({ path: 'shots/v8-echocombo.png' }); await p.waitForTimeout(200); await p.screenshot({ path: 'shots/v8-echocombo2.png' }); await p.waitForTimeout(300); await p.screenshot({ path: 'shots/v8-echocombo3.png' });
   console.log(JSON.stringify({ errs, chain: await p.evaluate(() => window.__echo.game.swapChain) }));
 } finally { await b.close(); srv.kill(); }
