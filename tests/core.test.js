@@ -317,3 +317,30 @@ test('run modifiers: glass = 1 heart, storm = +2 echo slots and tougher enemies,
   const e = { rec, len: 10, n: 1 }; m.placeEcho(e); assert.equal(e.x, W - 100);
   const e2 = { rec, len: 10, n: 2 }; m.placeEcho(e2); assert.equal(e2.x, 100);
 });
+
+test('echo combo: 3+ kills within 2.5 s of a phase swap refund swap cooldown and chain; fewer kills reset the chain', () => {
+  const g = new Game({ seed: 12 });
+  stepUntil(g, (g) => g.wave === 2 && g.phase === 'wave', (g) => { if (g.phase === 'upgrade') g.choose(0); return { ...idle, fire: true }; }, 60 * 40);
+  g.queue = []; g.enemies = []; g.events.length = 0;
+  const ec = g.echoes[0];
+  const doSwap = () => { g.player.swapCd = 0; g.update(DT, { ...idle, ax: ec.x, ay: ec.y, swap: true }); };
+  const fakeKills = (n) => { for (let i = 0; i < n; i++) { g.swapKills++; } };
+  doSwap();
+  assert.ok(g.swapWin > 2);
+  // simulate kills inside the window by counting through kill(): use swapKills directly then expire
+  g.swapKills = 3;
+  const before = g.player.swapCd, score0 = g.score;
+  for (let i = 0; i < 60 * 3 && g.swapWin > 0; i++) g.update(DT, idle);
+  const evs = g.events.splice(0);
+  assert.ok(evs.some(e => e.type === 'echoCombo' && e.chain === 1));
+  assert.equal(g.swapChain, 1);
+  assert.ok(g.score > score0);
+  // cooldown after window: before - 2.5 s elapsed - 3 s refund
+  assert.ok(g.player.swapCd < before - 2.5 - 1.2, `cd ${g.player.swapCd} before ${before}`);
+  doSwap(); g.swapKills = 4;
+  for (let i = 0; i < 60 * 3 && g.swapWin > 0; i++) g.update(DT, idle);
+  assert.equal(g.swapChain, 2);
+  doSwap(); g.swapKills = 1;
+  for (let i = 0; i < 60 * 3 && g.swapWin > 0; i++) g.update(DT, idle);
+  assert.equal(g.swapChain, 0);
+});

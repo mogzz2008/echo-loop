@@ -45,7 +45,7 @@ Survive 12 waves and beat the Warden (4), the Paradox (8) and the Archivist (12)
 - **Seeded challenges**: the game-over screen copies a `?seed=WORD` link; everyone with it gets the same waves and upgrade offers. Plus a Daily Loop.
 - **Assist mode** (Settings): +2 hearts and slower enemy shots; assist and seeded scores are not posted to leaderboards.
 - **Auto quality**: a frame-time governor thins particles, then lowers render resolution (to 60%) to hold 60 fps on weak hardware, and recovers when there is headroom. `?hq` disables it.
-- **Phase Swap** (C/X, pad Y): trade places with the echo nearest your aim. **Last Stand**: once per run, your newest echo dies in your place.
+- **Phase Swap** (C/X, pad Y): trade places with the echo nearest your aim. **Echo Combo**: land 3+ kills within 2.5 s of a swap to chain combos, refund swap cooldown and score a bonus. **Last Stand**: once per run, your newest echo dies in your place.
 - **Run modifiers** (unlocked by feats, score multipliers): Glass Loop (1 heart, ×2), Mirror Loop (odd echoes replay mirrored, ×1.3), Echo Storm (+2 echo slots, tougher enemies, ×1.5).
 - **FPS overlay**: press <kbd>`</kbd> or tick Settings → Show FPS for fps, frame time, render scale and FX path.
 - Hold **R** to restart instantly. Gamepad supported (left stick move, right stick aim, RT fire, A dash, LB rewind).

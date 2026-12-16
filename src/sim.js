@@ -49,6 +49,7 @@ export class Game {
     this.player = { x: W / 2, y: H / 2, vx: 0, vy: 0, r: PLAYER_R, hp: this.stats.maxHp, aim: 0, fireCd: 0,
       inv: 0, dashT: 0, dashCd: 0, dashDx: 1, dashDy: 0, novaT: 2, firing: false, rewindCd: 0, swapCd: 0 };
     this.hx = new Float32Array(HIST); this.hy = new Float32Array(HIST); this.hi = 0; this.hn = 0;
+    this.swapWin = 0; this.swapKills = 0; this.swapChain = 0;
     this.feats = { resonates: 0, tetherKills: 0, rewinds: 0, bombKills: 0, wavesNoHit: 0, hitThisWave: false, absorbed: 0, maxEchoes: 0 };
     this.beams = []; this.ghost = null;
     this.echoes = []; this.enemies = []; this.bullets = []; this.ebullets = []; this.shards = []; this.trails = [];
@@ -166,6 +167,7 @@ export class Game {
     p.rewindCd -= dt;
     if (input.rewind && p.rewindCd <= 0 && this.hn >= 30) this.rewind();
     p.swapCd -= dt;
+    if (this.swapWin > 0) { this.swapWin -= dt; if (this.swapWin <= 0) this.closeSwapWindow(); }
     if (input.swap && p.swapCd <= 0 && this.echoes.length && this.phase === 'wave') this.phaseSwap(input);
     p.firing = !!input.fire;
     p.fireCd -= dt;
@@ -183,14 +185,32 @@ export class Game {
     for (const ec of this.echoes) { const d = Math.hypot(ec.x - (input.ax ?? p.x), ec.y - (input.ay ?? p.y)); if (d < bd) { bd = d; best = ec; } }
     if (!best) return;
     const fx = p.x, fy = p.y;
+    if (this.swapWin > 0) this.closeSwapWindow();
     p.x = best.x; p.y = best.y; p.vx = p.vy = 0; p.inv = Math.max(p.inv, 0.35); p.dashT = 0;
     p.swapCd = 9;
+    // Echo Combo: kills in the 2.5 s after a swap count toward a combo that refunds swap cooldown.
+    this.swapWin = 2.5; this.swapKills = 0; 
     const r = 95, dmg = 4 * hpScale(this.wave);
     for (const e of this.enemies) if (!e.dead && e.spawnT <= 0 && Math.hypot(e.x - fx, e.y - fy) < r + e.r) this.damage(e, dmg, 'echo');
     for (let k = 0; k < 8; k++) this.fire(best, k * Math.PI / 4 + this.time, this.stats.echoPower * 0.7, 'e');
     this.ebullets = this.ebullets.filter(b => (b.x - p.x) ** 2 + (b.y - p.y) ** 2 > 70 * 70);
     this.feats.swaps = (this.feats.swaps || 0) + 1;
     this.emit('swap', { fx, fy, tx: p.x, ty: p.y, hue: best.hue, r });
+  }
+
+  // Echo Combo: 3+ kills within 2.5 s of a Phase Swap = ECHO COMBO. Refunds 1.5 s of swap cooldown
+  // (+0.5 s per chained combo, max 3 s) and pays a bonus. Missing a combo resets the chain.
+  closeSwapWindow() {
+    this.swapWin = 0;
+    const k = this.swapKills; this.swapKills = 0;
+    if (k < 3) { this.swapChain = 0; return; }
+    this.swapChain++;
+    const refund = Math.min(this.player.swapCd, Math.min(3, 1 + 0.5 * this.swapChain));
+    this.player.swapCd -= refund;
+    const bonus = Math.round(100 * k * this.swapChain * this.scoreMul);
+    this.score += bonus;
+    this.feats.echoCombos = (this.feats.echoCombos || 0) + 1;
+    this.emit('echoCombo', { kills: k, chain: this.swapChain, refund, bonus, x: this.player.x, y: this.player.y });
   }
 
   rewindCooldown() { return 8 * Math.pow(0.7, this.stats.quickRewind || 0); }
@@ -370,6 +390,7 @@ export class Game {
         this.shards.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, v: 1, t: 0 });
       }
       this.emit('kill', { x: e.x, y: e.y, kind: e.type, r: e.r, pts, combo: this.combo });
+      if (this.swapWin > 0) this.swapKills++;
     } else this.emit('dissolve', { x: e.x, y: e.y, kind: e.type, r: e.r });
     if (e.type === 'splitter' && reward) {
       for (let i = 0; i < 3; i++) {

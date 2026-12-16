@@ -215,6 +215,13 @@ export class Renderer {
         this.flash = Math.max(this.flash, 0.12); this.flashColor = '200,140,255';
         this.text(ev.tx, ev.ty - 30, 'SWAP', col, 18, 0.6); break;
       }
+      case 'echoCombo': {
+        const ch = ev.chain, col = ch >= 3 ? '#fff27a' : '#d9a6ff';
+        this.text(ev.x, ev.y - 46, ch > 1 ? `ECHO COMBO x${ch}` : 'ECHO COMBO', col, 22 + Math.min(ch, 4) * 2, 1.3);
+        this.text(ev.x, ev.y - 24, `${ev.kills} kills · swap -${ev.refund.toFixed(0)}s · +${ev.bonus}`, '#ffffffcc', 13, 1.1);
+        this.ring(ev.x, ev.y, col, 14, 120 + ch * 30, 0.4, 4); this.flash = Math.max(this.flash, 0.1); this.flashColor = '217,166,255';
+        break;
+      }
       case 'lastStand': {
         const col = echoColor(ev.hue);
         this.ring(ev.x, ev.y, '#ffffff', 10, 340, 0.8, 8); this.burst(ev.ex, ev.ey, col, 90, 700, 1.1, 3); this.warp(ev.x, ev.y, 1400, 420);
@@ -886,6 +893,18 @@ export class Renderer {
       ctx.strokeStyle = cd <= 0 ? '#b8f7ff' : 'rgba(184,247,255,0.6)'; ctx.beginPath(); ctx.arc(rx, ry, rr, -Math.PI / 2, -Math.PI / 2 + TAU * k); ctx.stroke();
       ctx.fillStyle = cd <= 0 ? '#ffffff' : 'rgba(255,255,255,0.5)'; ctx.font = `800 ${12 * ui}px system-ui, sans-serif`; ctx.textAlign = 'center';
       ctx.fillText('Q', rx, ry + 4 * ui); ctx.font = `700 ${10 * ui}px system-ui, sans-serif`; ctx.fillText('REWIND', rx, ry - rr - 6 * ui);
+    }
+    // phase swap charge (left of rewind); violet arc while the echo-combo window is open
+    if (g.echoes.length) {
+      const cd = Math.max(0, p.swapCd), k = 1 - cd / 9;
+      const rx = this.c.width - 104 * ui, ry = this.c.height - 46 * ui, rr = 18 * ui;
+      ctx.strokeStyle = 'rgba(255,255,255,0.15)'; ctx.lineWidth = 4 * ui; ctx.beginPath(); ctx.arc(rx, ry, rr, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = cd <= 0 ? '#d9a6ff' : 'rgba(217,166,255,0.6)'; ctx.beginPath(); ctx.arc(rx, ry, rr, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0, k)); ctx.stroke();
+      if (g.swapWin > 0) { ctx.strokeStyle = '#fff27a'; ctx.lineWidth = 2 * ui; ctx.beginPath(); ctx.arc(rx, ry, rr + 5 * ui, -Math.PI / 2, -Math.PI / 2 + TAU * (g.swapWin / 2.5)); ctx.stroke();
+        ctx.fillStyle = '#fff27a'; ctx.font = `800 ${11 * ui}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.fillText(String(g.swapKills), rx, ry - rr - 18 * ui); }
+      ctx.fillStyle = cd <= 0 ? '#ffffff' : 'rgba(255,255,255,0.5)'; ctx.font = `800 ${12 * ui}px system-ui, sans-serif`; ctx.textAlign = 'center';
+      ctx.fillText('C', rx, ry + 4 * ui); ctx.font = `700 ${10 * ui}px system-ui, sans-serif`; ctx.fillText('SWAP', rx, ry - rr - 6 * ui);
+      ctx.textAlign = 'left';
     }
     if (p.hp === 1 && g.phase === 'wave') {
       ctx.fillStyle = `rgba(255,30,70,${0.08 + 0.07 * Math.sin(this.time * 7)})`; ctx.fillRect(0, 0, this.c.width, this.c.height);
