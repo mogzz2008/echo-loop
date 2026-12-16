@@ -91,3 +91,13 @@ input[type=checkbox] { accent-color: var(--cy); width: 18px; height: 18px; }
 #toast { position: fixed; left: 50%; top: 90px; transform: translateX(-50%); font-weight: 800; color: var(--yl); opacity: 0; transition: opacity .3s; pointer-events: none; }
 #toast.show { opacity: 1; }
 @media (max-height: 720px) { .how { display: none; } .card { min-height: 220px; } .cores .core span { display: none; } }
+
+.featList { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; max-width: 980px; width: 92vw; max-height: 52vh; overflow: auto; }
+.feat { background: rgba(8,10,28,.82); border: 1px solid rgba(255,255,255,.12); border-radius: 10px; padding: 8px 10px; text-align: left; opacity: .55; }
+.feat.got { opacity: 1; border-color: #ffd23f; box-shadow: 0 0 14px rgba(255,210,63,.25); }
+.feat b { display: block; color: #fff; } .feat.got b { color: #ffd23f; } .feat span { font-size: 13px; color: #b9c3e6; }
+.skinList { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.skin { background: rgba(255,255,255,.06); color: #fff; border: 1px solid rgba(255,255,255,.18); border-radius: 999px; padding: 6px 12px; cursor: pointer; font: inherit; }
+.skin i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); margin-right: 6px; }
+.skin.sel { border-color: var(--c); } .skin.locked { opacity: .4; cursor: not-allowed; }
+.featLine { color: #ffd23f; margin: 0; min-height: 1em; } .featLine span { color: #b9c3e6; }

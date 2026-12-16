@@ -20,9 +20,9 @@ export const ENEMY = {
   orb: { hp: 6, r: 13, speed: 0, score: 20, shard: 1 },
   bomber: { hp: 3, r: 14, speed: 150, score: 20, shard: 1 },
   sniper: { hp: 9, r: 16, speed: 80, score: 40, shard: 3 },
-  warden: { hp: 200, r: 56, speed: 70, score: 1500, shard: 30 },
-  paradox: { hp: 330, r: 60, speed: 90, score: 4000, shard: 60 },
-  archivist: { hp: 430, r: 64, speed: 0, score: 9000, shard: 80 },
+  warden: { hp: 180, r: 56, speed: 70, score: 1500, shard: 30 },
+  paradox: { hp: 290, r: 60, speed: 90, score: 4000, shard: 60 },
+  archivist: { hp: 380, r: 64, speed: 0, score: 9000, shard: 80 },
 };
 
 const PLAYER_R = 13, PLAYER_HIT_R = 9;
@@ -71,6 +71,8 @@ export class Game {
     this.beams = []; this.ghost = null;
     this.hn = 0; this.feats.hitThisWave = false;
     this.feats.maxEchoes = Math.max(this.feats.maxEchoes, this.echoes.length);
+    // Boss waves open with a free heart so a boss is a test, not an attrition wall.
+    if (spec.boss && p.hp < this.stats.maxHp) { p.hp++; this.emit('bossHeal', {}); }
     this.emit('waveStart', { n, boss: spec.boss, echoes: this.echoes.length, intro: spec.intro });
   }
 
@@ -492,10 +494,10 @@ export class Game {
           e.stateT -= dt;
           if (e.state === 0) { // reposition
             tx = dxp / dp * e.speed * sgn; ty = dyp / dp * e.speed * sgn;
-            if (e.stateT <= 0) { e.state = 1; e.stateT = 1.5; this.emit('sniperAim', { x: e.x, y: e.y }); }
+            if (e.stateT <= 0) { e.state = 1; e.stateT = 1.7; this.emit('sniperAim', { x: e.x, y: e.y }); }
           } else if (e.state === 1) { // tracking laser, locks for the last 0.45 s
             tx = 0; ty = 0; accel = 6;
-            if (e.stateT > 0.45) e.face = Math.atan2(dyp, dxp);
+            if (e.stateT > 0.6) e.face = Math.atan2(dyp, dxp);
             if (e.stateT <= 0) {
               const ex = e.x + Math.cos(e.face) * 2400, ey = e.y + Math.sin(e.face) * 2400;
               if (p.inv <= 0 && p.dashT <= 0 && distToSeg(p.x, p.y, e.x, e.y, ex, ey) < PLAYER_HIT_R + 8) this.hurtPlayer(e.x, e.y);
@@ -571,12 +573,12 @@ export class Game {
     if (b.fireT <= 0) {
       const arms = b.phase === 1 ? 2 : 3;
       b.angle += 0.33;
-      for (let k = 0; k < arms; k++) this.enemyShot(b.x, b.y, b.angle + k * Math.PI * 2 / arms, 210);
-      b.fireT = b.phase === 1 ? 0.24 : 0.17;
+      for (let k = 0; k < arms; k++) this.enemyShot(b.x, b.y, b.angle + k * Math.PI * 2 / arms, 190);
+      b.fireT = b.phase === 1 ? 0.3 : 0.2;
     }
     if (b.subT <= 0) {
       if (b.phase === 2) {
-        for (let k = 0; k < 16; k++) this.enemyShot(b.x, b.y, k * Math.PI / 8 + b.t, 170, 'big');
+        for (let k = 0; k < 12; k++) this.enemyShot(b.x, b.y, k * Math.PI / 6 + b.t, 160, 'big');
         this.spawnPack({ type: 'drifter', count: 3, edge: this.rng.int(0, 3) });
       }
       b.subT = b.phase === 1 ? 8 : 6;

@@ -165,7 +165,7 @@ export class Renderer {
       case 'waveStart': {
         const n = ev.n;
         const sub = ev.boss ? (ev.boss === 'warden' ? 'THE WARDEN — break 4 shield orbs to expose its core' : 'THE PARADOX — it remembers you too')
-          : ev.echoes ? `${ev.echoes} echo${ev.echoes > 1 ? 'es' : ''} fight beside you` : 'Survive 22 seconds. This run becomes your first echo.';
+          : ev.echoes ? `${ev.echoes} echo${ev.echoes > 1 ? 'es' : ''} fight beside you` : 'Survive 20 seconds. This run becomes your first echo.';
         const INTRO_TXT = { dart: 'NEW: DARTS lock a lane, then dash down it', wraith: 'NEW: WRAITHS hunt your echoes, not you', spitter: 'NEW: SPITTERS keep distance and fire triples',
           bomber: 'NEW: BOMBERS arm next to you — or shoot them inside a crowd', splitter: 'NEW: SPLITTERS burst into three', bulwark: 'NEW: BULWARKS block from the front. Flank them with echoes.',
           sniper: 'NEW: SNIPERS track you with a laser — move when it locks' };
@@ -251,7 +251,8 @@ export class Renderer {
 
     // screen space
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (this.quality > 0.6 && !opts.noBloom) this.bloom(ctx, cw, ch);
+    const usePost = this.post && this.post.on && this.quality > 0.45;
+    if (!usePost && this.quality > 0.6 && !opts.noBloom) this.bloom(ctx, cw, ch);
     this.drawVignette(ctx);
     if (this.flash > 0) {
       ctx.fillStyle = `rgba(${this.flashColor},${Math.min(0.5, this.flash * 0.6)})`;
@@ -259,6 +260,7 @@ export class Renderer {
     }
     if (!opts.noHud) this.drawHud(ctx, g);
     if (this.banner && !opts.noHud) this.drawBanner(ctx);
+    if (this.post) { if (this.post.on !== (this.quality > 0.45)) this.post.setVisible(this.quality > 0.45); if (this.post.on) this.post.draw(dt, this.shake + this.flash); }
   }
 
   stepFx(g, dt) {
@@ -426,7 +428,7 @@ export class Renderer {
       }
     }
     for (const e of g.enemies) if (e.type === 'sniper' && e.state === 1 && e.spawnT <= 0) {
-      const locked = e.stateT <= 0.45;
+      const locked = e.stateT <= 0.6;
       ctx.strokeStyle = locked ? `rgba(255,255,255,${0.6 + 0.4 * Math.sin(t * 60)})` : 'rgba(255,46,99,0.45)'; ctx.lineWidth = locked ? 2.5 : 1.2;
       ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.x + Math.cos(e.face) * 2400, e.y + Math.sin(e.face) * 2400); ctx.stroke();
     }

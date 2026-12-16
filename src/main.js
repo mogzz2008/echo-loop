@@ -7,10 +7,13 @@ import { botInput, botChoose } from './bot.js';
 import { dailySeed } from './rng.js';
 import { ICONS } from './icons.js';
 import { FINAL_WAVE } from './waves.js';
+import { Post } from './post.js';
+import { FEATS, SKINS, evalFeats, skinsFor } from './feats.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#c');
 const R = new Renderer(canvas);
+if (!new URLSearchParams(location.search).has('nogl')) { R.post = Post.create(canvas); if (R.post) R.post.on = true; }
 const A = new Audio();
 
 // ---------- persistence ----------
@@ -89,6 +92,7 @@ function buildTitle() {
 for (const m of document.querySelectorAll('.mode')) m.onclick = () => { mode = m.dataset.mode; A.init(); A.play({ type: 'ui' }); buildTitle(); };
 
 function toTitle() {
+  buildFeats();
   state = 'title'; game = null;
   show('title'); buildTitle();
   A.setMuffle(false); A.setMusic('title', 0);
@@ -103,6 +107,8 @@ function startRun() {
   const seed = mode === 'daily' ? d.seed : (Math.random() * 1e9) >>> 0;
   game = new Game({ seed, core: selCore, daily: mode === 'daily' });
   game.coreColor = (CORES.find(c => c.id === selCore) || CORES[0]).color;
+  const skin = SKINS.find(k => k.id === save.skin);
+  if (skin && skin.color && Object.keys(save.feats || {}).length >= skin.need) game.coreColor = skin.color;
   R.trail.length = 0;
   state = 'play';
   show(null);
@@ -179,20 +185,28 @@ function openOver(victory) {
   if (victory) save.wins++;
   const unlocks = [];
   for (const c of CORES) if (c.unlock && !save.unlocked[c.id] && save.bestWave >= c.unlock.wave) { save.unlocked[c.id] = true; unlocks.push(c.name); }
+  save.feats = save.feats || {};
+  const before = Object.keys(save.feats).length;
+  const newFeats = evalFeats(sum, victory, save.feats);
+  for (const id of newFeats) save.feats[id] = Date.now();
+  const after = Object.keys(save.feats).length;
+  for (const k of SKINS) if (k.need > before && k.need <= after) unlocks.push('ship colour ' + k.name);
+  if (newFeats.length) setTimeout(() => A.play({ type: 'upgrade' }), 400);
   if (sum.daily) { const k = dailySeed().key; save.daily[k] = Math.max(save.daily[k] || 0, sum.score); }
   save.seenTutorial = true;
   persist();
   submitScore(sum);
   $('#overTitle').textContent = victory ? 'LOOP CLOSED' : 'LOOP BROKEN';
   $('#overTitle').style.color = victory ? '#fff27a' : '';
-  $('#overSub').textContent = victory ? 'You beat the Paradox. Your echoes carried ' + sum.echoShare + '% of the damage.' :
+  $('#overSub').textContent = victory ? 'You burned the Archive. Your echoes carried ' + sum.echoShare + '% of the damage.' :
     `Wave ${sum.wave}${sum.wave >= 5 ? '' : ' — echoes get stronger the longer you survive'}. Your echoes dealt ${sum.echoShare}% of the damage.`;
   const st = [
     ['SCORE', sum.score.toLocaleString('en-US'), newBest], ['WAVE', sum.endless ? `${sum.wave} (endless)` : sum.wave], ['KILLS', sum.kills],
     ['BEST CHAIN', sum.bestCombo], ['ECHOES MADE', sum.echoesMade], ['ECHOES ERASED', sum.echoesLost],
   ];
   $('#stats').innerHTML = st.map(([k, v, hl]) => `<div class="stat${hl ? ' hl' : ''}"><b>${v}</b><span>${k}${hl ? ' · NEW BEST' : ''}</span></div>`).join('');
-  $('#unlockLine').textContent = unlocks.length ? `Unlocked core: ${unlocks.join(', ')}` : '';
+  $('#unlockLine').textContent = unlocks.length ? `Unlocked: ${unlocks.join(', ')}` : '';
+  $('#featLine').innerHTML = newFeats.length ? 'NEW FEAT' + (newFeats.length > 1 ? 'S' : '') + ': ' + newFeats.map(id => `<b>${FEATS.find(f => f.id === id).name}</b>`).join(' · ') + ` <span>(${after}/${FEATS.length})</span>` : '';
   $('#endless').style.display = victory ? '' : 'none';
   show('over');
   A.setMusic('over', 0);
@@ -214,6 +228,15 @@ let settingsReturn = 'title';
 function openSettings(from) { settingsReturn = from; show('settings'); syncSettings(); }
 $('#openSettings').onclick = () => openSettings('title');
 $('#openCredits').onclick = () => { settingsReturn = 'title'; show('credits'); };
+function buildFeats() {
+  const have = save.feats || {}, n = Object.keys(have).length;
+  $('#featCount').textContent = `${n}/${FEATS.length}`;
+  $('#featList').innerHTML = FEATS.map(f => `<div class="feat${have[f.id] ? ' got' : ''}"><b>${have[f.id] ? '★' : '☆'} ${f.name}</b><span>${f.desc}</span></div>`).join('');
+  $('#skinList').innerHTML = SKINS.map(k => { const ok = n >= k.need, sel = (save.skin || 'core') === k.id;
+    return `<button class="skin${sel ? ' sel' : ''}${ok ? '' : ' locked'}" data-skin="${k.id}" style="--c:${k.color || '#4ff6ff'}"><i></i>${k.name}${ok ? '' : ` · ${k.need} feats`}</button>`; }).join('');
+  for (const b of document.querySelectorAll('#skinList .skin')) b.onclick = () => { const k = SKINS.find(x => x.id === b.dataset.skin); if (n < k.need) { A.play({ type: 'uiBad' }); return; } save.skin = k.id; persist(); A.play({ type: 'ui' }); buildFeats(); };
+}
+$('#openFeats').onclick = () => { settingsReturn = 'title'; buildFeats(); show('feats'); };
 for (const b of document.querySelectorAll('.closeOverlay')) b.onclick = () => { if (settingsReturn === 'title') { show('title'); } else show(settingsReturn); };
 function syncSettings() {
   for (const el of document.querySelectorAll('[data-set]')) {
@@ -301,6 +324,7 @@ addEventListener('resize', () => R.resize());
 addEventListener('pointerdown', () => A.init(), { once: false });
 
 // ?autoplay lets the built-in autopilot play the real game (trailer capture and smoke tests).
+const HQ = new URLSearchParams(location.search).has('hq');
 const AUTOPLAY = new URLSearchParams(location.search).has('autoplay');
 function readInput() {
   if (AUTOPLAY && game) return botInput(game, 1);
@@ -347,7 +371,7 @@ function tick(now) {
   last = now;
   fpsAvg = fpsAvg * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
   // adaptive quality: thin particles if the machine struggles
-  if (fpsAvg < 45) { lowFrames++; if (lowFrames > 120) R.quality = Math.max(0.35, R.quality - 0.15), lowFrames = 0; } else lowFrames = 0;
+  if (fpsAvg < 45 && !HQ) { lowFrames++; if (lowFrames > 120) R.quality = Math.max(0.35, R.quality - 0.15), lowFrames = 0; } else lowFrames = 0;
   if (state !== 'play') {
     const gp = readPad();
     if (gp) {

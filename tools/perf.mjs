@@ -7,12 +7,12 @@ const PORT = 8700 + Math.floor(Math.random() * 200);
 const srv = spawn(process.execPath, ['tools/serve.mjs', '.', String(PORT)], { stdio: 'ignore' });
 await new Promise(r => setTimeout(r, 400));
 const url = `http://localhost:${PORT}/index.html`;
-const browser = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--use-gl=angle', '--enable-gpu-rasterization'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: process.env.SWGL ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-gl=angle', '--enable-gpu-rasterization'] });
 const out = {};
-for (const [w, h] of [[1920, 1080], [1366, 768]]) {
+for (const [w, h, q] of [[1920, 1080, '&hq'], [1920, 1080, '&hq&nogl']]) {
   const page = await browser.newPage({ viewport: { width: w, height: h } });
   const errs = []; page.on('pageerror', e => errs.push(String(e))); page.on('console', m => m.type() === 'error' && errs.push(m.text()));
-  await page.goto(url + '?autoplay');
+  await page.goto(url + '?autoplay' + q);
   await page.waitForFunction(() => window.__echo && window.__echo.state === 'title');
   await page.evaluate(() => window.__echo.startRun());
   for (const wave of [7, 12]) {
@@ -25,8 +25,8 @@ for (const [w, h] of [[1920, 1080], [1366, 768]]) {
         res({ renderMsMedian: +costs[costs.length >> 1].toFixed(2), renderMsP95: +costs[Math.floor(costs.length * 0.95)].toFixed(2), rafFpsMedian: +(1000 / gaps[gaps.length >> 1]).toFixed(1), enemies: g.enemies.length, ebullets: g.ebullets.length, particles: R.parts ? R.parts.length : undefined }); } };
       requestAnimationFrame(loop);
     }));
-    out[`${w}x${h} wave ${wave}`] = r;
-    await page.screenshot({ path: `shots/v2-${w}-w${wave}.png` });
+    out[`${w}x${h}${q} wave ${wave} post=${await page.evaluate(() => !!(window.__echo.R.post && window.__echo.R.post.on))}`] = r;
+    await page.screenshot({ path: `shots/v3-${w}${q}-w${wave}.png` });
   }
   out[`${w}x${h} errors`] = errs;
   await page.close();

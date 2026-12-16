@@ -40,6 +40,8 @@ Survive 12 waves and beat the Warden (4), the Paradox (8) and the Archivist (12)
 - 24 upgrades (incl. echo synergies: Synchrony, Echo Aegis, Last Words, Decoy Loop, Paradox Engine) across Gun / Echo / Body, with rarities and stacking levels; shards dropped by enemies pay for rerolls and healing.
 - **Rewind** (Q / middle-click / LB): snap back ~2 s along your own path, leaving a damaging time-scar where you left. 8 s cooldown.
 - 10 enemy types, one new type introduced per wave with a callout: drifters, darts, wraiths, spitters, bombers, splitters, bulwarks, snipers and more.
+- **13 feats** (local achievements) unlock 4 ship colours.
+- **WebGL post-FX**: bloom, impact chromatic aberration, vignette, scanlines and grain, with an automatic Canvas 2D fallback (`?nogl` forces it).
 - Hold **R** to restart instantly. Gamepad supported (left stick move, right stick aim, RT fire, A dash, LB rewind).
 - 3 cores (starting weapons): **Pulse** (rapid), **Scatter** (shotgun, unlocks at wave 5), **Lance** (piercing rail + tether, unlocks at wave 8).
 - 8 enemy types with distinct behaviours (chasers, telegraphed dashers, ranged spitters, splitters, shielded bulwarks that must be flanked — echoes are great at flanking — and echo-hunting wraiths) plus 2 multi-phase bosses.

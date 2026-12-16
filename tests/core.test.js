@@ -262,3 +262,13 @@ test('new echo upgrades exist and stack within limits', () => {
   for (const id of ['synchrony', 'aegis', 'martyr', 'decoy', 'quickrewind']) assert.ok(UPGRADES.find(u => u.id === id), id);
   assert.ok(UPGRADES.length >= 24);
 });
+
+test('feats evaluate from a run summary and unlock skins by count', async () => {
+  const { FEATS, evalFeats, skinsFor } = await import('../src/feats.js');
+  const g = runBot(Game, { seed: 31, skill: 1 }, 900);
+  const sum = g.summary();
+  const got = evalFeats(sum, g.phase === 'victory', {});
+  assert.ok(got.includes('first'));
+  assert.equal(evalFeats(sum, false, Object.fromEntries(got.map(id => [id, 1]))).length, 0);
+  assert.equal(skinsFor(0).length, 1); assert.equal(skinsFor(FEATS.length).length, 5);
+});

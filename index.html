@@ -29,7 +29,8 @@
   </div>
   <div class="foot">
     <button id="openSettings" class="link">Settings</button> ·
-    <button id="openCredits" class="link">Credits</button>
+    <button id="openCredits" class="link">Credits</button> ·
+    <button id="openFeats" class="link">Feats <span id="featCount"></span></button>
   </div>
 </section>
 
@@ -59,6 +60,7 @@
   <h2 id="overTitle">LOOP BROKEN</h2>
   <p id="overSub" class="sub"></p>
   <div id="stats" class="stats"></div>
+  <p id="featLine" class="featLine"></p>
   <p id="unlockLine" class="unlock"></p>
   <div class="row">
     <button id="retry" class="big">Again <kbd>Enter</kbd></button>
@@ -77,6 +79,14 @@
     <label class="chk"><input type="checkbox" data-set="reduceShake"> Reduce screen shake</label>
     <label class="chk"><input type="checkbox" data-set="muted"> Mute <kbd>M</kbd></label>
   </div>
+  <button class="big closeOverlay">Done</button>
+</section>
+
+<section id="feats" class="screen">
+  <h2>FEATS</h2>
+  <div id="featList" class="featList"></div>
+  <p class="sub">Feats unlock ship colours:</p>
+  <div id="skinList" class="skinList"></div>
   <button class="big closeOverlay">Done</button>
 </section>
 

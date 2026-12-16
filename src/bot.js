@@ -41,7 +41,7 @@ export function botInput(g, skill = 1) {
   mx += cx / 500 + (-cy / 900); my += cy / 500 + (cx / 900);
   const l = Math.hypot(mx, my) || 1;
   mx /= l; my /= l;
-  const dash = skill > 0.5 && (danger > 0 || bd < 40 * 40) && p.dashCd <= 0;
+  let dash = skill > 0.5 && (danger > 0 || bd < 40 * 40) && p.dashCd <= 0;
   // beams / ghost / bombers count as danger too
   for (const bm of g.beams) if (bm.state >= 0) {
     const ex = bm.x + Math.cos(bm.a) * 2400, ey = bm.y + Math.sin(bm.a) * 2400;
@@ -49,6 +49,10 @@ export function botInput(g, skill = 1) {
     const t = Math.max(0, Math.min(1, ((p.x - bm.x) * dx + (p.y - bm.y) * dy) / l2));
     const qx = bm.x + dx * t - p.x, qy = bm.y + dy * t - p.y, d = Math.hypot(qx, qy) || 1;
     if (d < 80) { mx -= qx / d * 2 * skill; my -= qy / d * 2 * skill; if (d < 30 && bm.state === 1) danger++; }
+  }
+  for (const e of g.enemies) if (e.type === 'sniper' && e.state === 1 && e.stateT < 0.9 && !e.dead) {
+    const ux = Math.cos(e.face), uy = Math.sin(e.face), rx = p.x - e.x, ry = p.y - e.y, along = rx * ux + ry * uy;
+    if (along > 0) { const perp = rx * -uy + ry * ux, d = Math.abs(perp); if (d < 60) { const sg = perp >= 0 ? 1 : -1; mx += -uy * sg * 3 * skill; my += ux * sg * 3 * skill; if (e.stateT < 0.2 && p.dashCd <= 0 && skill > 0.5) dash = true; } }
   }
   if (g.ghost && g.ghost.on > 0.5) { const dx = p.x - g.ghost.x, dy = p.y - g.ghost.y, d = Math.hypot(dx, dy) || 1; if (d < 90) { mx += dx / d * skill; my += dy / d * skill; } }
   const l2 = Math.hypot(mx, my) || 1; mx /= l2; my /= l2;
