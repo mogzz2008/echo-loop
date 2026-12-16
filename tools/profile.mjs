@@ -18,6 +18,8 @@ try {
     await p.goto(`http://localhost:${PORT}/index.html?autoplay${q}`);
     await p.waitForFunction(() => window.__echo && window.__echo.state === 'title');
     await p.evaluate(() => { window.__echo.startRun(); const g = window.__echo.game; g.startWave(7); });
+    if (q.includes('low')) await p.evaluate(() => { window.__echo.R.quality = 0.5; window.__echo.R.setRenderScale(0.6); });
+    if (q.includes('nopost')) await p.evaluate(() => { window.__echo.R.quality = 0.4; });
     await p.waitForTimeout(q.includes('hq') ? 4000 : 20000);
     const r = await p.evaluate(() => new Promise(res => { const R = window.__echo.R; R.prof = null; R.profOn = true;
       const gaps = []; let last = performance.now();

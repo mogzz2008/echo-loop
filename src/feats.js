@@ -12,6 +12,8 @@ export const FEATS = [
   { id: 'res', name: 'Resonance', desc: 'Split 40 shots through your echoes in one run.', test: (s) => s.feats.resonates >= 40 },
   { id: 'aegis', name: 'Bodyguards', desc: 'Have echoes absorb 30 enemy bullets in one run.', test: (s) => s.feats.absorbed >= 30 },
   { id: 'carry', name: 'Carried', desc: 'Echoes and tethers deal 50% of your damage in a run.', test: (s) => s.echoShare >= 50 && s.wave >= 5 },
+  { id: 'swap', name: 'Body Double', desc: 'Phase Swap into your echoes 10 times in one run.', test: (s) => (s.feats.swaps || 0) >= 10 },
+  { id: 'stand', name: 'They Died For You', desc: 'Survive a Last Stand and still clear the wave.', test: (s) => (s.feats.lastStands || 0) >= 1 && s.wave >= 3 },
   { id: 'endless', name: 'Beyond the Loop', desc: 'Reach endless wave 15.', test: (s) => s.endless && s.wave >= 15 },
 ];
 export const SKINS = [

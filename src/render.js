@@ -183,8 +183,11 @@ export class Renderer {
         }
         break;
       }
-      case 'waveEnd': this.flash = 0.25; this.flashColor = '120,250,255'; this.warp(W / 2, H / 2, 600, 900); break;
-      case 'bossSpawn': this.addShake(0.6); this.ring(ev.x, ev.y, COLORS[ev.kind], 300, 20, 1.4, 6); break;
+      case 'waveEnd': this.flash = 0.25; this.flashColor = '120,250,255'; this.warp(W / 2, H / 2, 600, 900);
+        this.setBanner('LOOP RECORDED', `ECHO ${g.echoesMade} will replay everything you just did`, '#ff6bd6', 1.6); break;
+      case 'bossSpawn': { const BI = { warden: ['THE WARDEN', 'Keeper of the first loop · break its orbs'], paradox: ['THE PARADOX', 'It wears your old loops'], archivist: ['THE ARCHIVIST', 'It rewrites your history'] };
+        const bi = BI[ev.kind]; if (bi) this.cine = { t: 0, name: bi[0], sub: bi[1], col: COLORS[ev.kind] || '#ff5c7a' }; this.banner = null; }
+        this.addShake(0.6); this.ring(ev.x, ev.y, COLORS[ev.kind], 300, 20, 1.4, 6); break;
       case 'bossPhase': this.addShake(0.7); this.flash = 0.35; this.flashColor = '255,80,200'; this.ring(ev.x, ev.y, '#ffffff', 20, 500, 0.7, 6); this.warp(ev.x, ev.y, 1200, 500);
         if (ev.phase === 2 && g.boss && g.boss.type === 'paradox') this.setBanner('YOUR PAST TURNS', 'Mirrored echoes now hunt you', '#ff3df0', 2.2);
         break;
@@ -203,6 +206,19 @@ export class Renderer {
         this.rewindLine = { fx: ev.fx, fy: ev.fy, tx: ev.tx, ty: ev.ty, t: 0.35 }; this.flash = 0.18; this.flashColor = '150,240,255';
         break;
       case 'heal': case 'bossHeal': { const p = g.player; this.ring(p.x, p.y, '#ff5c8a', 60, 6, 0.45, 4); this.burst(p.x, p.y, '#ff5c8a', 24, 220, 0.6, 2); this.text(p.x, p.y - 34, '+1 ♥', '#ff8fb0', 22, 1.2); break; }
+      case 'swap': {
+        const col = echoColor(ev.hue);
+        this.ring(ev.fx, ev.fy, col, 10, ev.r, 0.4, 5); this.burst(ev.fx, ev.fy, col, 26, 380, 0.5, 2.2);
+        this.ring(ev.tx, ev.ty, '#ffffff', 70, 6, 0.3, 3); this.burst(ev.tx, ev.ty, '#ffffff', 16, 300, 0.4, 2);
+        this.rewindLine = { fx: ev.fx, fy: ev.fy, tx: ev.tx, ty: ev.ty, t: 0.35 }; this.warp(ev.tx, ev.ty, 600, 240); this.addShake(0.2);
+        this.text(ev.tx, ev.ty - 30, 'SWAP', col, 18, 0.6); break;
+      }
+      case 'lastStand': {
+        const col = echoColor(ev.hue);
+        this.ring(ev.x, ev.y, '#ffffff', 10, 340, 0.8, 8); this.burst(ev.ex, ev.ey, col, 90, 700, 1.1, 3); this.warp(ev.x, ev.y, 1400, 420);
+        this.flash = 0.6; this.flashColor = '255,255,255'; this.addShake(0.8);
+        this.setBanner('LAST STAND', `Echo ${ev.n} died in your place`, col, 2.0); break;
+      }
       case 'explode': this.ring(ev.x, ev.y, '#ffb347', 10, ev.r, 0.4, 6); this.burst(ev.x, ev.y, '#ff7a2a', 40, 520, 0.6, 2.6); this.puff(ev.x, ev.y, '#ff5a2a', 6, 80, 0.5, 40); this.warp(ev.x, ev.y, 900, 260); this.addShake(0.35); break;
       case 'bombArm': this.ring(ev.x, ev.y, '#ff5a2a', 100, 100, 0.75, 2); break;
       case 'laser': this.lasers.push({ x: ev.x, y: ev.y, a: ev.a, t: 0.25 }); this.addShake(0.2); break;
@@ -271,10 +287,25 @@ export class Renderer {
     }
     if (!opts.noHud) this.drawHud(ctx, g);
     if (this.banner && !opts.noHud) this.drawBanner(ctx);
+    if (this.cine) this.drawCine(ctx, cw, ch, dt);
     const T5 = P && P();
     if (this.post) { if (this.post.on !== (this.quality > 0.45)) this.post.setVisible(this.quality > 0.45); if (this.post.on) this.post.draw(dt, this.shake + this.flash); }
     if (P) { const T6 = P(), pr = this.prof || (this.prof = { bg: [], world: [], fx: [], bloom: [], hud: [], post: [] });
       pr.bg.push(T1 - T0); pr.world.push(T2 - T1); pr.fx.push(T3 - T2); pr.bloom.push(T4 - T3); pr.hud.push(T5 - T4); pr.post.push(T6 - T5); }
+  }
+  // Boss intro: letterbox bars + name card, ~2.6 s.
+  drawCine(ctx, cw, ch, dt) {
+    const c = this.cine; c.t += dt; const T = 2.6;
+    if (c.t > T) { this.cine = null; return; }
+    const k = Math.min(1, c.t / 0.35, (T - c.t) / 0.4), bar = ch * 0.11 * k;
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cw, bar); ctx.fillRect(0, ch - bar, cw, bar);
+    const u = ch / 900, x = cw / 2, y = ch * 0.42, slide = (1 - Math.min(1, c.t / 0.5)) * 120 * u;
+    ctx.globalAlpha = k; ctx.textAlign = 'center';
+    ctx.fillStyle = c.col; ctx.fillRect(x - 260 * u * k, y + 18 * u, 520 * u * k, 3 * u);
+    ctx.font = `900 ${84 * u}px system-ui, sans-serif`; ctx.shadowColor = c.col; ctx.shadowBlur = 30 * u;
+    ctx.fillStyle = '#ffffff'; ctx.fillText(c.name, x - slide, y);
+    ctx.shadowBlur = 0; ctx.font = `700 ${24 * u}px system-ui, sans-serif`; ctx.fillStyle = c.col; ctx.fillText(c.sub.toUpperCase(), x + slide, y + 56 * u);
+    ctx.globalAlpha = 1;
   }
   setRenderScale(s) { s = Math.max(0.5, Math.min(1, s)); if (Math.abs(s - this.renderScale) < 0.01) return; this.renderScale = s; this.resize(); }
 
@@ -369,7 +400,7 @@ export class Renderer {
     ctx.strokeRect(-4, -4, W + 8, H + 8);
     // wave progress runs around the border
     if (g.phase === 'wave' && !isBossWave(g.wave)) {
-      const f = Math.min(1, g.waveT / WAVE_TIME), per = 2 * (W + H), L = per * f;
+      const f = Math.min(1, g.waveT / (g.waveDur || WAVE_TIME)), per = 2 * (W + H), L = per * f;
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(160,255,255,0.8)';
       ctx.beginPath(); ctx.moveTo(0, 0);
       const pts = [[W, 0], [W, H], [0, H], [0, 0]]; let acc = 0, px = 0, py = 0;
@@ -805,9 +836,14 @@ export class Renderer {
     const wl = g.endless ? `ENDLESS ${g.wave}` : `WAVE ${g.wave}/12`;
     ctx.fillText(wl, cx, 32 * ui);
     if (g.phase === 'wave' && !isBossWave(g.wave)) {
-      const left = Math.max(0, WAVE_TIME - g.waveT);
+      const left = Math.max(0, (g.waveDur || WAVE_TIME) - g.waveT);
       ctx.font = `600 ${14 * ui}px system-ui, sans-serif`; ctx.fillStyle = left < 4 ? '#fff27a' : 'rgba(232,251,255,0.7)';
-      ctx.fillText(left.toFixed(1) + 's until this loop is recorded', cx, 52 * ui);
+      ctx.fillText(left.toFixed(1) + 's until this loop becomes ECHO ' + (g.echoesMade + 1), cx, 52 * ui);
+      // REC tally light: the game is always taping you
+      const on = Math.sin(this.time * 6) > -0.3, rx = 22 * ui, ry = 64 * ui;
+      ctx.fillStyle = on ? '#ff2d55' : 'rgba(255,45,85,0.3)'; ctx.beginPath(); ctx.arc(rx, ry, 6 * ui, 0, TAU); ctx.fill();
+      ctx.textAlign = 'left'; ctx.font = `800 ${13 * ui}px system-ui, sans-serif`; ctx.fillStyle = '#ff6b85';
+      ctx.fillText('REC', rx + 12 * ui, ry + 5 * ui); ctx.textAlign = 'center';
     }
     // score + multiplier
     ctx.textAlign = 'right'; ctx.fillStyle = '#ffffff';

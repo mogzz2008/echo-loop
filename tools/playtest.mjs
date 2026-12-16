@@ -28,10 +28,10 @@ for (const [name, st] of Object.entries(STYLES)) {
       if (!held || k++ % st.react === 0) {
         held = botInput(g, st.skill);
         if (st.noDash) held.dash = false;
-        if (st.noRewind) held.rewind = false;
+        if (st.noRewind) { held.rewind = false; held.swap = false; }
         if (st.aim8) { const p = g.player, a = Math.round(Math.atan2(held.ay - p.y, held.ax - p.x) / (Math.PI / 4)) * Math.PI / 4; held.ax = p.x + Math.cos(a) * 300; held.ay = p.y + Math.sin(a) * 300; }
         if (st.chase && g.enemies.length) { const p = g.player, e = g.enemies[0], d = Math.hypot(e.x - p.x, e.y - p.y); if (d > st.chase) { held.mx = (held.mx + (e.x - p.x) / d) / 2; held.my = (held.my + (e.y - p.y) / d) / 2; } }
-      } else { held.dash = false; held.rewind = false; }
+      } else { held.dash = false; held.rewind = false; held.swap = false; }
       const hp = g.player.hp;
       g.update(DT, held);
       if (g.player.hp < hp) { hits[g.wave] = (hits[g.wave] || 0) + 1; const c = cause(g); causes[c] = (causes[c] || 0) + 1; }

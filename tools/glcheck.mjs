@@ -2,7 +2,7 @@
 import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
 import { waitForMemory } from './memguard.mjs';
-await waitForMemory(2500);
+await waitForMemory(+(process.env.MIN_MEM_MB || 2500));
 const PORT = 8650 + Math.floor(Math.random() * 40);
 const srv = spawn(process.execPath, ['tools/serve.mjs', '.', String(PORT)], { stdio: 'ignore' });
 await new Promise(r => setTimeout(r, 400));

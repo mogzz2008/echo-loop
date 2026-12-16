@@ -1,5 +1,7 @@
 // Wave composition. Pure: given a wave number and an RNG, returns a spawn schedule.
 
+// The opening loops are short so the first echo shows up within ~15 s of pressing Play.
+export const waveTime = (n) => n === 1 ? 12 : n === 2 ? 16 : WAVE_TIME;
 export const WAVE_TIME = 20;      // seconds a normal wave lasts (and the length of each echo tape)
 export const FINAL_WAVE = 12;     // beating the boss on this wave wins the run
 export const BOSSES = ['warden', 'paradox', 'archivist'];
@@ -29,7 +31,8 @@ export function buildWave(n, rng) {
   const types = unlocked(n);
   const intro = boss ? null : INTRO[n] || null;
   let budget = boss ? 5 + n * 1.5 : 15 + n * 9 + (n > FINAL_WAVE ? (n - FINAL_WAVE) * 7 : 0);
-  const span = boss ? 40 : WAVE_TIME - 2.5;
+  if (!boss && n <= 2) budget *= waveTime(n) / WAVE_TIME;
+  const span = boss ? 40 : waveTime(n) - 2.5;
   const e0 = rng.int(0, 3);
   spawns.push({ t: boss ? 2.5 : 0.2, type: 'drifter', count: Math.min(7, 4 + Math.floor(n / 2)), edge: e0 });
   if (!boss) spawns.push({ t: 1.3, type: 'drifter', count: 3, edge: (e0 + 1) % 4 });

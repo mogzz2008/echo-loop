@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Game, W, H, DT, REC_LEN, distToSeg, angDiff } from '../src/sim.js';
 import { RNG, dailySeed } from '../src/rng.js';
 import { UPGRADES, rollOffer, applyUpgrade, baseStats, CORES } from '../src/upgrades.js';
-import { buildWave, isBossWave, bossFor, WAVE_TIME } from '../src/waves.js';
+import { buildWave, isBossWave, bossFor, WAVE_TIME, waveTime } from '../src/waves.js';
 import { runBot } from '../src/bot.js';
 
 const idle = { mx: 0, my: 0, ax: W / 2 + 100, ay: H / 2, fire: false };
@@ -75,7 +75,7 @@ test('a wave records the player path and becomes an echo that replays it exactly
   stepUntil(g, gg => gg.phase === 'upgrade', path);
   assert.equal(g.echoes.length, 1);
   const e = g.echoes[0];
-  assert.ok(e.len > REC_LEN * 0.95, 'nearly a full recording');
+  assert.ok(e.len > (waveTime(1) / DT) * 0.95, 'nearly a full recording');
   const sample = 300, rx = e.rec.x[sample], ry = e.rec.y[sample];
   g.choose(0);
   stepUntil(g, gg => gg.phase === 'wave');
@@ -280,4 +280,26 @@ test('assist mode adds hearts and slows enemy shots; seeded runs are reproducibl
   assert.ok(a.ebullets[0].vx < n.ebullets[0].vx);
   const r1 = runBot(Game, { seed: 4242, skill: 0.8 }, 120), r2 = runBot(Game, { seed: 4242, skill: 0.8 }, 120);
   assert.equal(r1.score, r2.score);
+});
+
+test('first loops are short so the first echo arrives fast', () => {
+  assert.equal(waveTime(1), 12); assert.equal(waveTime(2), 16); assert.equal(waveTime(5), WAVE_TIME);
+  const g = new Game({ seed: 9 });
+  let t = 0; while (g.echoes.length === 0 && t < 60 * 30) { if (g.phase === 'upgrade') g.choose(0); g.update(DT, { ...idle, fire: true }); g.events.length = 0; t++; }
+  assert.ok(g.echoes.length === 1 && t / 60 < 18, `first echo after ${(t / 60).toFixed(1)} s`);
+});
+
+test('phase swap moves you onto an echo; last stand spends an echo instead of your life once', () => {
+  const g = new Game({ seed: 12 });
+  stepUntil(g, (g) => g.wave === 2 && g.phase === 'wave', (g) => { if (g.phase === 'upgrade') g.choose(0); return { ...idle, fire: true }; }, 60 * 40);
+  g.queue = []; g.enemies = [];
+  const ec = g.echoes[0]; stepUntil(g, () => false, idle, 30);
+  let evs = []; g.update(DT, { ...idle, ax: ec.x, ay: ec.y, swap: true }); evs = g.events.splice(0);
+  assert.ok(evs.some(e => e.type === 'swap'));
+  assert.ok(Math.hypot(g.player.x - ec.x, g.player.y - ec.y) < 30);
+  assert.ok(g.player.swapCd > 8);
+  g.player.hp = 1; g.player.inv = 0; g.hurtPlayer(g.player.x + 10, g.player.y);
+  assert.equal(g.player.hp, 1); assert.equal(g.echoes.length, 0); assert.notEqual(g.phase, 'dead');
+  g.player.inv = 0; g.hurtPlayer(g.player.x + 10, g.player.y);
+  assert.equal(g.phase, 'dead');
 });

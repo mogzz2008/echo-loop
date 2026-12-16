@@ -281,6 +281,7 @@ addEventListener('keydown', (e) => {
   if (state === 'play') {
     if (k === 'Space' || k === 'ShiftLeft' || k === 'ShiftRight') dashQueued = true;
     if (k === 'KeyQ' || k === 'KeyE') rewindQueued = true;
+    if (k === 'KeyC' || k === 'KeyX') swapQueued = true;
     if (k === 'KeyR' && !e.repeat) restartHoldAt = performance.now();
     if (k === 'Escape' || k === 'KeyP') pauseGame();
   } else if (state === 'pause') {
@@ -303,7 +304,7 @@ addEventListener('keydown', (e) => {
   if (k === 'KeyF') { save.settings.autofire = !save.settings.autofire; persist(); toast('Auto-fire ' + (save.settings.autofire ? 'ON' : 'OFF — hold left click to fire')); }
 });
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyR') restartHoldAt = 0; });
-let rewindQueued = false, restartHoldAt = 0;
+let rewindQueued = false, swapQueued = false, restartHoldAt = 0;
 // gamepad: left stick move, right stick aim, RT fire, A/RB dash, LB/X rewind, Start pause
 const pad = { prev: [], active: false };
 function readPad() {
@@ -312,7 +313,7 @@ function readPad() {
   const b = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed), edge = (i) => b(i) && !pad.prev[i];
   const dz = (v) => Math.abs(v) < 0.2 ? 0 : v;
   const out = { mx: dz(gp.axes[0] || 0), my: dz(gp.axes[1] || 0), rx: dz(gp.axes[2] || 0), ry: dz(gp.axes[3] || 0),
-    fire: b(7) || b(5), dash: edge(0) || edge(5), rewind: edge(4) || edge(2), start: edge(9), a: edge(0), b1: edge(1), x: edge(2), y: edge(3) };
+    fire: b(7) || b(5), dash: edge(0) || edge(5), rewind: edge(4) || edge(2), swap: edge(3), start: edge(9), a: edge(0), b1: edge(1), x: edge(2), y: edge(3) };
   if (out.mx || out.my || out.rx || out.ry || gp.buttons.some(x => x.pressed)) pad.active = true;
   pad.prev = gp.buttons.map(x => x.pressed);
   return out;
@@ -341,13 +342,13 @@ function readInput() {
   const my = (k('KeyS') || k('ArrowDown') ? 1 : 0) - (k('KeyW') || k('ArrowUp') ? 1 : 0);
   const [ax, ay] = R.toWorld(mouse.x, mouse.y);
   const locked = performance.now() < inputLockUntil;
-  const inp = { mx, my, ax, ay, fire: !locked && (save.settings.autofire || mouse.down), dash: dashQueued, rewind: rewindQueued || mouse.middle };
-  dashQueued = false; rewindQueued = false;
+  const inp = { mx, my, ax, ay, fire: !locked && (save.settings.autofire || mouse.down), dash: dashQueued, rewind: rewindQueued || mouse.middle, swap: swapQueued };
+  dashQueued = false; rewindQueued = false; swapQueued = false;
   const gp = readPad();
   if (gp && game) {
     if (gp.mx || gp.my) { inp.mx = gp.mx; inp.my = gp.my; }
     if (gp.rx || gp.ry) { const p = game.player; inp.ax = p.x + gp.rx * 200; inp.ay = p.y + gp.ry * 200; }
-    if (gp.fire) inp.fire = !locked; inp.dash = inp.dash || gp.dash; inp.rewind = inp.rewind || gp.rewind;
+    if (gp.fire) inp.fire = !locked; inp.dash = inp.dash || gp.dash; inp.rewind = inp.rewind || gp.rewind; inp.swap = inp.swap || (state === 'play' && gp.swap);
     if (gp.start) pauseGame();
   }
   if (restartHoldAt && performance.now() - restartHoldAt > 600 && state === 'play') { restartHoldAt = 0; startRun(); }
@@ -363,7 +364,7 @@ function consume(g, withAudio) {
     A.play(ev);
     if (ev.type === 'waveStart') {
       A.setMusic(ev.boss ? 'boss' : 'game', ev.echoes);
-      if (ev.n === 2 && !save.seenRewind) { save.seenRewind = true; persist(); setTimeout(() => hint('Your first echo replays wave 1 beside you. In trouble? Press Q to REWIND 2 seconds.', 5000), 1600); }
+      if (ev.n === 2 && !save.seenRewind) { save.seenRewind = true; persist(); setTimeout(() => hint('That ghost is YOU from wave 1. Press C to SWAP places with it · Q to REWIND 2 s.', 5500), 1600); }
       if (ev.n === 3 && !save.seenTether && game && game.stats.tether) { save.seenTether = true; persist(); setTimeout(() => hint('Enemies crossing the beam between you and an echo get shredded.', 4500), 1600); }
       if (ev.echoes) setTimeout(() => A.play({ type: 'echoJoin' }), 250);
     }

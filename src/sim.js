@@ -2,12 +2,12 @@
 // The renderer and audio read state and consume `events`.
 import { RNG } from './rng.js';
 import { baseStats, rollOffer, applyUpgrade, upgradeById } from './upgrades.js';
-import { buildWave, WAVE_TIME, FINAL_WAVE, hpScale, isBossWave } from './waves.js';
+import { buildWave, WAVE_TIME, FINAL_WAVE, hpScale, isBossWave, waveTime } from './waves.js';
 export const HIST = 150; // 2.5 s of player positions for Rewind and the Archivist's shadow
 
 export const W = 1600, H = 900, DT = 1 / 60;
 export const REC_LEN = Math.ceil(WAVE_TIME / DT);
-export { WAVE_TIME, FINAL_WAVE };
+export { WAVE_TIME, FINAL_WAVE, waveTime };
 
 export const ENEMY = {
   drifter: { hp: 4, r: 15, speed: 118, score: 10, shard: 1 },
@@ -21,8 +21,8 @@ export const ENEMY = {
   bomber: { hp: 3, r: 14, speed: 150, score: 20, shard: 1 },
   sniper: { hp: 9, r: 16, speed: 80, score: 40, shard: 3 },
   warden: { hp: 180, r: 56, speed: 70, score: 1500, shard: 30 },
-  paradox: { hp: 260, r: 60, speed: 90, score: 4000, shard: 60 },
-  archivist: { hp: 380, r: 64, speed: 0, score: 9000, shard: 80 },
+  paradox: { hp: 280, r: 60, speed: 90, score: 4000, shard: 60 },
+  archivist: { hp: 440, r: 64, speed: 0, score: 9000, shard: 80 },
 };
 
 const PLAYER_R = 13, PLAYER_HIT_R = 9;
@@ -36,7 +36,7 @@ export class Game {
     if (assist) this.stats.maxHp += 2;
     this.levels = {};
     this.player = { x: W / 2, y: H / 2, vx: 0, vy: 0, r: PLAYER_R, hp: this.stats.maxHp, aim: 0, fireCd: 0,
-      inv: 0, dashT: 0, dashCd: 0, dashDx: 1, dashDy: 0, novaT: 2, firing: false, rewindCd: 0 };
+      inv: 0, dashT: 0, dashCd: 0, dashDx: 1, dashDy: 0, novaT: 2, firing: false, rewindCd: 0, swapCd: 0 };
     this.hx = new Float32Array(HIST); this.hy = new Float32Array(HIST); this.hi = 0; this.hn = 0;
     this.feats = { resonates: 0, tetherKills: 0, rewinds: 0, bombKills: 0, wavesNoHit: 0, hitThisWave: false, absorbed: 0, maxEchoes: 0 };
     this.beams = []; this.ghost = null;
@@ -61,7 +61,7 @@ export class Game {
     this.queue = spec.spawns;
     this.pendingBoss = spec.boss;
     this.boss = null;
-    this.waveT = 0;
+    this.waveT = 0; this.waveDur = waveTime(n);
     this.phase = 'intro'; this.phaseT = 1.25;
     const p = this.player;
     p.x = W / 2; p.y = H / 2; p.vx = p.vy = 0; p.inv = 1.4; p.dashT = 0; p.novaT = 2.5;
@@ -117,7 +117,7 @@ export class Game {
 
     if (this.phase !== 'wave') return;
     const bossWave = isBossWave(this.wave);
-    if (!bossWave && this.waveT >= WAVE_TIME) this.endWave();
+    if (!bossWave && this.waveT >= this.waveDur) this.endWave();
     else if (bossWave && !this.pendingBoss && !this.boss) {
       this.bossDeadT = (this.bossDeadT || 0) + sdt;
       if (this.bossDeadT > 1.6) { this.bossDeadT = 0; this.endWave(); }
@@ -153,12 +153,32 @@ export class Game {
     this.hx[this.hi] = p.x; this.hy[this.hi] = p.y; this.hi = (this.hi + 1) % HIST; this.hn = Math.min(HIST, this.hn + 1);
     p.rewindCd -= dt;
     if (input.rewind && p.rewindCd <= 0 && this.hn >= 30) this.rewind();
+    p.swapCd -= dt;
+    if (input.swap && p.swapCd <= 0 && this.echoes.length && this.phase === 'wave') this.phaseSwap(input);
     p.firing = !!input.fire;
     p.fireCd -= dt;
     if (p.firing && p.fireCd <= 0) {
       this.fire(p, p.aim, 1, 'p');
       p.fireCd = Math.max(p.fireCd, -0.05) + 1 / s.fireRate;
     }
+  }
+
+  // Phase Swap: trade places with one of your echoes (the one nearest your aim). Your old position
+  // collapses into a time-scar, and the echo you swapped into answers with a ring of shots.
+  phaseSwap(input) {
+    const p = this.player;
+    let best = null, bd = Infinity;
+    for (const ec of this.echoes) { const d = Math.hypot(ec.x - (input.ax ?? p.x), ec.y - (input.ay ?? p.y)); if (d < bd) { bd = d; best = ec; } }
+    if (!best) return;
+    const fx = p.x, fy = p.y;
+    p.x = best.x; p.y = best.y; p.vx = p.vy = 0; p.inv = Math.max(p.inv, 0.35); p.dashT = 0;
+    p.swapCd = 9;
+    const r = 95, dmg = 4 * hpScale(this.wave);
+    for (const e of this.enemies) if (!e.dead && e.spawnT <= 0 && Math.hypot(e.x - fx, e.y - fy) < r + e.r) this.damage(e, dmg, 'echo');
+    for (let k = 0; k < 8; k++) this.fire(best, k * Math.PI / 4 + this.time, this.stats.echoPower * 0.7, 'e');
+    this.ebullets = this.ebullets.filter(b => (b.x - p.x) ** 2 + (b.y - p.y) ** 2 > 70 * 70);
+    this.feats.swaps = (this.feats.swaps || 0) + 1;
+    this.emit('swap', { fx, fy, tx: p.x, ty: p.y, hue: best.hue, r });
   }
 
   rewindCooldown() { return 8 * Math.pow(0.7, this.stats.quickRewind || 0); }
@@ -567,6 +587,8 @@ export class Game {
     } else if (b.orbsAlive <= 2 && b.spawnT <= 0) {
       b.exposedT = 7; b.shielded = false; this.hitstop = Math.max(this.hitstop, 0.08);
       this.emit('shieldDown', { x: b.x, y: b.y });
+      // first break refunds a heart: a learning boss, not an attrition wall
+      if (!b.gaveHeart) { b.gaveHeart = true; if (p.hp < this.stats.maxHp) { p.hp++; this.emit('heal', { x: p.x, y: p.y }); } }
     } else b.shielded = true;
     if (b.phase === 1 && b.hp < b.maxHp * 0.55) { b.phase = 2; this.hitstop = 0.15; this.emit('bossPhase', { x: b.x, y: b.y, phase: 2 }); }
     const cx = W / 2 + Math.cos(b.t * 0.35) * 380, cy = H / 2 + Math.sin(b.t * 0.7) * 170;
@@ -739,6 +761,16 @@ export class Game {
     if (s.timeBrake) {
       this.slowT = 0.8 + 0.5 * s.timeBrake;
       this.ebullets = this.ebullets.filter(b => Math.hypot(b.x - p.x, b.y - p.y) > 240);
+    }
+    // Last Stand: once per run, your newest echo dies in your place.
+    if (p.hp <= 0 && this.echoes.length && !this.lastStandUsed) {
+      this.lastStandUsed = true;
+      const ec = this.echoes[this.echoes.length - 1];
+      this.eraseEcho(ec);
+      p.hp = 1; p.inv = 2.2; this.hitstop = 0.25; this.slowT = Math.max(this.slowT || 0, 1.0);
+      this.ebullets = this.ebullets.filter(b => Math.hypot(b.x - p.x, b.y - p.y) > 320);
+      this.feats.lastStands = (this.feats.lastStands || 0) + 1;
+      this.emit('lastStand', { x: p.x, y: p.y, ex: ec.x, ey: ec.y, hue: ec.hue, n: ec.n });
     }
     this.emit('hurt', { x: p.x, y: p.y, hp: p.hp, brake: s.timeBrake > 0 });
     if (p.hp <= 0) { this.phase = 'dead'; this.hitstop = 0; this.slowT = 0; this.emit('death', { x: p.x, y: p.y, score: this.score, wave: this.wave }); }

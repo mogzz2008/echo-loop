@@ -57,7 +57,8 @@ export function botInput(g, skill = 1) {
   if (g.ghost && g.ghost.on > 0.5) { const dx = p.x - g.ghost.x, dy = p.y - g.ghost.y, d = Math.hypot(dx, dy) || 1; if (d < 90) { mx += dx / d * skill; my += dy / d * skill; } }
   const l2 = Math.hypot(mx, my) || 1; mx /= l2; my /= l2;
   const rewind = skill > 0.5 && danger > 1 && p.dashCd > 0 && p.rewindCd <= 0;
-  return { mx, my, ax, ay, fire: true, dash, rewind };
+  const swap = skill > 0.5 && danger > 0 && p.dashCd > 0 && !rewind && g.echoes.length > 0 && (p.swapCd ?? 0) <= 0;
+  return { mx, my, ax, ay, fire: true, dash, rewind, swap };
 }
 
 // Prefer echo synergies, then damage.
