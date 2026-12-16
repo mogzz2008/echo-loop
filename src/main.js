@@ -490,7 +490,7 @@ if (CAPTURE) {
     setBoss(f) { if (game.boss) game.boss.hp = game.boss.maxHp * f; },
     timeline() { return cap.timeline; },
     info() { const g = game; return { wave: g.wave, phase: g.phase, echoes: g.echoes.length, boss: g.boss && g.boss.type, enemies: g.enemies.length }; },
-    async audio(dur) { const pcm = await A.renderOffline(cap.timeline, dur); const u8 = new Uint8Array(pcm.buffer); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); },
+    async audio(dur, tl) { const pcm = await A.renderOffline(tl || cap.timeline, dur); const u8 = new Uint8Array(pcm.buffer); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); },
   };
 }
 // test/automation hook (read-only snapshot)
