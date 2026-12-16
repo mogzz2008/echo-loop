@@ -20,6 +20,7 @@ const A = new Audio();
 // ---------- persistence ----------
 const SAVE_KEY = 'echoloop.v1';
 const DEFAULT_SAVE = { best: 0, bestWave: 0, wins: 0, runs: 0, unlocked: { pulse: true }, daily: {}, core: 'pulse',
+  perf: null,
   settings: { master: 0.8, music: 0.7, sfx: 0.8, autofire: true, reduceShake: false, assist: false, showFps: false, muted: false }, seenTutorial: false };
 let save = loadSave();
 function loadSave() {
@@ -340,6 +341,13 @@ addEventListener('pointerdown', () => A.init(), { once: false });
 
 // ?autoplay lets the built-in autopilot play the real game (trailer capture and smoke tests).
 const HQ = new URLSearchParams(location.search).has('hq');
+// Weak-laptop memory: reuse the quality the governor settled on last visit (if within 14 days), unless ?hq.
+let perfDirty = false, perfSavedAt = 0;
+if (!HQ && save.perf && Date.now() - (save.perf.at || 0) < 14 * 864e5) {
+  const q = +save.perf.q, sc = +save.perf.s;
+  if (q >= 0.35 && q <= 1) R.quality = q;
+  if (sc >= 0.6 && sc < 1) R.setRenderScale(sc);
+}
 const AUTOPLAY = new URLSearchParams(location.search).has('autoplay');
 function readInput() {
   if (AUTOPLAY && game) return botInput(game, 1);
@@ -401,13 +409,15 @@ function tickInner(now) {
   // Auto quality governor: holds ~60 fps on weak hardware. Step 1 thins particles/bloom, step 2 lowers
   // the backbuffer resolution (down to 60%). Recovers when there is headroom again.
   if (!HQ && !document.hidden) {
+    // remember the settled quality so the next visit on a weak laptop starts there instead of re-converging
+    if (perfDirty && now - perfSavedAt > 4000) { perfDirty = false; perfSavedAt = now; save.perf = { q: R.quality, s: R.renderScale, at: Date.now() }; persist(); }
     if (fpsAvg < 52) { lowFrames++; highFrames = 0; } else if (fpsAvg > 58) { highFrames++; lowFrames = 0; }
     // very slow machines (<35 fps) converge fast: big steps every 0.5 s instead of small steps every 1.5 s
     const slowM = fpsAvg < 35;
     if (lowFrames > (slowM ? 30 : 90)) { lowFrames = 0;
       if (R.quality > 0.55) R.quality = slowM ? 0.55 : Math.max(0.35, R.quality - 0.15);
-      else if (R.renderScale > 0.6) R.setRenderScale(R.renderScale - (slowM ? 0.15 : 0.1)); }
-    if (highFrames > 300) { highFrames = 0; if (R.renderScale < 1) R.setRenderScale(R.renderScale + 0.1); else if (R.quality < 1) R.quality = Math.min(1, R.quality + 0.15); }
+      else if (R.renderScale > 0.6) R.setRenderScale(R.renderScale - (slowM ? 0.15 : 0.1)); perfDirty = true; }
+    if (highFrames > 300) { highFrames = 0; perfDirty = true; if (R.renderScale < 1) R.setRenderScale(R.renderScale + 0.1); else if (R.quality < 1) R.quality = Math.min(1, R.quality + 0.15); }
   }
   if (state !== 'play') {
     const gp = readPad();
@@ -474,8 +484,11 @@ if (CAPTURE) {
     start(seed) { game = new Game({ seed }); state = 'play'; cap.frame = 0; cap.timeline = [{ t: 0, music: ['game', 0] }]; },
     // fast-forward (no rendering) until a wave is live, auto-picking upgrades
     ff(wave, extraSec = 0) { const g = game; let n = 0; while (!(g.wave >= wave && g.phase === 'wave') && n < 60 * 600) { run(g, false); n++; } for (let k = 0; k < extraSec * 60; k++) run(g, false); return { wave: g.wave, echoes: g.echoes.length, phase: g.phase, boss: g.boss && g.boss.type }; },
+    // advance n frames without drawing (segmented capture: replay to a segment start in a fresh browser)
+    skip(n) { for (let k = 0; k < n; k++) { run(game, true); cap.frame++; } return cap.frame; },
     step() { run(game, true); R.frame(game, DT, {}); cap.frame++; },
     setBoss(f) { if (game.boss) game.boss.hp = game.boss.maxHp * f; },
+    timeline() { return cap.timeline; },
     info() { const g = game; return { wave: g.wave, phase: g.phase, echoes: g.echoes.length, boss: g.boss && g.boss.type, enemies: g.enemies.length }; },
     async audio(dur) { const pcm = await A.renderOffline(cap.timeline, dur); const u8 = new Uint8Array(pcm.buffer); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); },
   };
