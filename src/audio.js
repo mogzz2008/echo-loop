@@ -245,6 +245,7 @@ export class Audio {
       case 'sniperAim': if (!this.ok('aim', 0.2)) return; this.osc('sine', 500, t, 1.5, 0.04).frequency.linearRampToValueAtTime(1500, t + 1.5); break;
       case 'laser': { const o = this.osc('sawtooth', 2400, t, 0.3, 0.14); o.frequency.exponentialRampToValueAtTime(200, t + 0.28); this.noiseHit(t, 0.15, 0.2, 'highpass', 3000); break; }
       case 'beamOn': { const o = this.osc('sawtooth', 55, t, 2.6, 0.12, null, 0.1); this.osc('square', 110.5, t, 2.6, 0.04, null, 0.1); break; }
+      case 'heal': case 'bossHeal': [0, 4, 7].forEach((n, i) => this.osc('sine', NOTE(76 + n), t + i * 0.06, 0.4, 0.07)); break;
       case 'absorb': if (!this.ok('abs', 0.05)) return; this.osc('triangle', 2600, t, 0.08, 0.05); break;
       case 'martyr': { [0, 7, 12].forEach((n, i) => this.osc('triangle', NOTE(57 + n), t + i * 0.04, 0.7, 0.08)); this.noiseHit(t, 0.4, 0.25, 'lowpass', 900); break; }
       case 'uiBad': this.osc('square', 140, t, 0.12, 0.06); break;

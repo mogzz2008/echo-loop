@@ -193,7 +193,7 @@ test('warden shield opens after 4 orbs break, then regrows', () => {
   g.update(DT, idle); g.update(DT, idle);
   assert.equal(b.shielded, false);
   assert.ok(b.exposedT > 0);
-  for (let i = 0; i < 60 * 6.5; i++) { g.player.inv = 9; g.update(DT, idle); }
+  for (let i = 0; i < 60 * 7.5; i++) { g.player.inv = 9; g.update(DT, idle); }
   assert.equal(b.orbsAlive, 6);
 });
 
@@ -271,4 +271,13 @@ test('feats evaluate from a run summary and unlock skins by count', async () => 
   assert.ok(got.includes('first'));
   assert.equal(evalFeats(sum, false, Object.fromEntries(got.map(id => [id, 1]))).length, 0);
   assert.equal(skinsFor(0).length, 1); assert.equal(skinsFor(FEATS.length).length, 5);
+});
+
+test('assist mode adds hearts and slows enemy shots; seeded runs are reproducible', () => {
+  const a = new Game({ seed: 3, assist: true }), n = new Game({ seed: 3 });
+  assert.equal(a.stats.maxHp, n.stats.maxHp + 2);
+  a.enemyShot(0, 0, 0, 100); n.enemyShot(0, 0, 0, 100);
+  assert.ok(a.ebullets[0].vx < n.ebullets[0].vx);
+  const r1 = runBot(Game, { seed: 4242, skill: 0.8 }, 120), r2 = runBot(Game, { seed: 4242, skill: 0.8 }, 120);
+  assert.equal(r1.score, r2.score);
 });

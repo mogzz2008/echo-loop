@@ -4,7 +4,8 @@ import { Renderer, COLORS } from './render.js';
 import { Audio } from './audio.js';
 import { CORES, UPGRADES, upgradeById } from './upgrades.js';
 import { botInput, botChoose } from './bot.js';
-import { dailySeed } from './rng.js';
+import { dailySeed, hashString } from './rng.js';
+const SEEDWORD = (new URLSearchParams(location.search).get('seed') || '').replace(/[^a-z0-9-]/gi, '').slice(0, 24).toUpperCase();
 import { ICONS } from './icons.js';
 import { FINAL_WAVE } from './waves.js';
 import { Post } from './post.js';
@@ -19,7 +20,7 @@ const A = new Audio();
 // ---------- persistence ----------
 const SAVE_KEY = 'echoloop.v1';
 const DEFAULT_SAVE = { best: 0, bestWave: 0, wins: 0, runs: 0, unlocked: { pulse: true }, daily: {}, core: 'pulse',
-  settings: { master: 0.8, music: 0.7, sfx: 0.8, autofire: true, reduceShake: false, muted: false }, seenTutorial: false };
+  settings: { master: 0.8, music: 0.7, sfx: 0.8, autofire: true, reduceShake: false, assist: false, muted: false }, seenTutorial: false };
 let save = loadSave();
 function loadSave() {
   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s) return { ...DEFAULT_SAVE, ...s, settings: { ...DEFAULT_SAVE.settings, ...s.settings }, unlocked: { pulse: true, ...s.unlocked } }; } catch {}
@@ -46,7 +47,7 @@ if (hostedOnOpenGame) {
   document.head.appendChild(s);
 }
 function submitScore(sum) {
-  if (!og || sum.daily) return;
+  if (!og || sum.daily || (game && game.assist) || SEEDWORD) return;
   try {
     og.leaderboard('score').submit(sum.score).catch(() => {});
     og.leaderboard('waves').submit(sum.wave).catch(() => {});
@@ -104,8 +105,8 @@ function newAttract() { attract = new Game({ seed: (Math.random() * 1e9) >>> 0, 
 function startRun() {
   A.init();
   const d = dailySeed();
-  const seed = mode === 'daily' ? d.seed : (Math.random() * 1e9) >>> 0;
-  game = new Game({ seed, core: selCore, daily: mode === 'daily' });
+  const seed = mode === 'daily' ? d.seed : SEEDWORD ? hashString('seed:' + SEEDWORD) : (Math.random() * 1e9) >>> 0;
+  game = new Game({ seed, core: selCore, daily: mode === 'daily', assist: !!save.settings.assist });
   game.coreColor = (CORES.find(c => c.id === selCore) || CORES[0]).color;
   const skin = SKINS.find(k => k.id === save.skin);
   if (skin && skin.color && Object.keys(save.feats || {}).length >= skin.need) game.coreColor = skin.color;
@@ -114,7 +115,8 @@ function startRun() {
   show(null);
   inputLockUntil = performance.now() + 250;
   A.setMuffle(false);
-  if (!save.seenTutorial) hint('Auto-fire is ON · move with WASD · aim with the mouse · SPACE to dash', 6000);
+  if (SEEDWORD) hint(`Seeded challenge ${SEEDWORD}: same waves and upgrade offers for everyone with this link`, 4500);
+  else if (!save.seenTutorial) hint('Auto-fire is ON · move with WASD · aim with the mouse · SPACE to dash', 6000);
 }
 
 function pauseGame() { if (state !== 'play') return; state = 'pause'; show('pause'); A.setMuffle(true); }
@@ -208,6 +210,12 @@ function openOver(victory) {
   $('#unlockLine').textContent = unlocks.length ? `Unlocked: ${unlocks.join(', ')}` : '';
   $('#featLine').innerHTML = newFeats.length ? 'NEW FEAT' + (newFeats.length > 1 ? 'S' : '') + ': ' + newFeats.map(id => `<b>${FEATS.find(f => f.id === id).name}</b>`).join(' · ') + ` <span>(${after}/${FEATS.length})</span>` : '';
   $('#endless').style.display = victory ? '' : 'none';
+  $('#challenge').onclick = () => {
+    const word = SEEDWORD || ['NEON', 'ECHO', 'LOOP', 'GHOST', 'PULSE', 'VOID'][Math.random() * 6 | 0] + '-' + (Math.random() * 9000 + 1000 | 0);
+    const url = location.origin + location.pathname + '?seed=' + word;
+    (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Challenge link copied: ' + word), () => toast(url));
+    A.play({ type: 'ui' });
+  };
   show('over');
   A.setMusic('over', 0);
   inputLockUntil = performance.now() + 700;
@@ -347,7 +355,7 @@ function readInput() {
 }
 
 // ---------- frame loop ----------
-let last = performance.now(), acc = 0, fpsAvg = 60, lowFrames = 0;
+let last = performance.now(), acc = 0, fpsAvg = 60, lowFrames = 0, highFrames = 0;
 function consume(g, withAudio) {
   for (const ev of g.events) {
     R.handle(ev, g);
@@ -355,6 +363,8 @@ function consume(g, withAudio) {
     A.play(ev);
     if (ev.type === 'waveStart') {
       A.setMusic(ev.boss ? 'boss' : 'game', ev.echoes);
+      if (ev.n === 2 && !save.seenRewind) { save.seenRewind = true; persist(); setTimeout(() => hint('Your first echo replays wave 1 beside you. In trouble? Press Q to REWIND 2 seconds.', 5000), 1600); }
+      if (ev.n === 3 && !save.seenTether && game && game.stats.tether) { save.seenTether = true; persist(); setTimeout(() => hint('Enemies crossing the beam between you and an echo get shredded.', 4500), 1600); }
       if (ev.echoes) setTimeout(() => A.play({ type: 'echoJoin' }), 250);
     }
     if (ev.type === 'waveEnd') upgradeAt = performance.now() + 900;
@@ -371,7 +381,13 @@ function tick(now) {
   last = now;
   fpsAvg = fpsAvg * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
   // adaptive quality: thin particles if the machine struggles
-  if (fpsAvg < 45 && !HQ) { lowFrames++; if (lowFrames > 120) R.quality = Math.max(0.35, R.quality - 0.15), lowFrames = 0; } else lowFrames = 0;
+  // Auto quality governor: holds ~60 fps on weak hardware. Step 1 thins particles/bloom, step 2 lowers
+  // the backbuffer resolution (down to 60%). Recovers when there is headroom again.
+  if (!HQ && !document.hidden) {
+    if (fpsAvg < 52) { lowFrames++; highFrames = 0; } else if (fpsAvg > 58) { highFrames++; lowFrames = 0; }
+    if (lowFrames > 90) { lowFrames = 0; if (R.quality > 0.55) R.quality = Math.max(0.35, R.quality - 0.15); else if (R.renderScale > 0.6) R.setRenderScale(R.renderScale - 0.1); }
+    if (highFrames > 300) { highFrames = 0; if (R.renderScale < 1) R.setRenderScale(R.renderScale + 0.1); else if (R.quality < 1) R.quality = Math.min(1, R.quality + 0.15); }
+  }
   if (state !== 'play') {
     const gp = readPad();
     if (gp) {

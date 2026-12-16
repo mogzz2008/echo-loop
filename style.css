@@ -101,3 +101,6 @@ input[type=checkbox] { accent-color: var(--cy); width: 18px; height: 18px; }
 .skin i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); margin-right: 6px; }
 .skin.sel { border-color: var(--c); } .skin.locked { opacity: .4; cursor: not-allowed; }
 .featLine { color: #ffd23f; margin: 0; min-height: 1em; } .featLine span { color: #b9c3e6; }
+
+.featLine:not(:empty) { animation: featPop .6s cubic-bezier(.2,1.6,.4,1) both; text-shadow: 0 0 14px rgba(255,210,63,.7); }
+@keyframes featPop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }

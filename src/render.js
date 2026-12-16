@@ -35,14 +35,14 @@ export class Renderer {
     const n = this.gc * this.gr;
     this.gdx = new Float32Array(n); this.gdy = new Float32Array(n); this.gvx = new Float32Array(n); this.gvy = new Float32Array(n);
     this.time = 0;
-    this.quality = 1;
+    this.quality = 1; this.renderScale = 1;
     this.resize();
   }
 
   resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     let w = Math.max(320, window.innerWidth), h = Math.max(240, window.innerHeight);
-    let scale = dpr;
+    let scale = dpr * (this.renderScale || 1);
     // keep the backbuffer under ~3.2 MP so ultrawide/QHD stay smooth on laptops
     const mp = w * h * scale * scale;
     if (mp > 3.2e6) scale *= Math.sqrt(3.2e6 / mp);
@@ -133,6 +133,10 @@ export class Renderer {
         this.ring(ev.x, ev.y, col, ev.r * 0.5, ev.r * (big ? 5 : 3.2), big ? 0.5 : 0.32, big ? 5 : 3);
         this.warp(ev.x, ev.y, big ? 420 : 200, big ? 260 : 140);
         this.addShake(big ? 0.3 : 0.07);
+        { const now = this.time; this.mk = (now - (this.mkT || -9) < 0.3) ? (this.mk || 1) + 1 : 1; this.mkT = now;
+          const MK = { 3: 'TRIPLE', 4: 'QUAD', 5: 'PENTA', 7: 'MASSACRE', 10: 'TIME STORM' };
+          if (MK[this.mk]) { this.text(ev.x, ev.y - 40, MK[this.mk], '#ff4fd8', 26 + this.mk * 1.5, 1.0); this.addShake(0.15); this.flash = Math.max(this.flash, 0.08); this.flashColor = '255,79,216'; }
+          if (ev.combo && ev.combo % 12 === 0) { this.ring(ev.x, ev.y, '#fff27a', 10, 260, 0.45, 4); this.text(ev.x, ev.y - 64, `CHAIN ${ev.combo}`, '#fff27a', 24, 1.1); this.warp(ev.x, ev.y, 600, 300); } }
         if (ev.pts >= 10) this.text(ev.x, ev.y - 10, '+' + ev.pts, ev.combo >= 6 ? '#fff27a' : '#ffffffcc', ev.pts >= 50 ? 20 : 14, 0.7);
         break;
       }
@@ -198,6 +202,7 @@ export class Renderer {
         this.ring(ev.tx, ev.ty, '#ffffff', 90, 8, 0.35, 3); this.warp(ev.fx, ev.fy, 700, 260); this.addShake(0.25);
         this.rewindLine = { fx: ev.fx, fy: ev.fy, tx: ev.tx, ty: ev.ty, t: 0.35 }; this.flash = 0.18; this.flashColor = '150,240,255';
         break;
+      case 'heal': case 'bossHeal': { const p = g.player; this.ring(p.x, p.y, '#ff5c8a', 60, 6, 0.45, 4); this.burst(p.x, p.y, '#ff5c8a', 24, 220, 0.6, 2); this.text(p.x, p.y - 34, '+1 ♥', '#ff8fb0', 22, 1.2); break; }
       case 'explode': this.ring(ev.x, ev.y, '#ffb347', 10, ev.r, 0.4, 6); this.burst(ev.x, ev.y, '#ff7a2a', 40, 520, 0.6, 2.6); this.puff(ev.x, ev.y, '#ff5a2a', 6, 80, 0.5, 40); this.warp(ev.x, ev.y, 900, 260); this.addShake(0.35); break;
       case 'bombArm': this.ring(ev.x, ev.y, '#ff5a2a', 100, 100, 0.75, 2); break;
       case 'laser': this.lasers.push({ x: ev.x, y: ev.y, a: ev.a, t: 0.25 }); this.addShake(0.2); break;
@@ -226,14 +231,17 @@ export class Renderer {
     this.cam.x += (tx - this.cam.x) * Math.min(1, dt * 4); this.cam.y += (ty - this.cam.y) * Math.min(1, dt * 4);
     ctx.setTransform(v, 0, 0, v, this.ox + (sx - this.cam.x) * v, this.oy + (sy - this.cam.y) * v);
 
-    // arena floor
-    const floor = ctx.createRadialGradient(W / 2, H / 2, 50, W / 2, H / 2, W * 0.7);
-    floor.addColorStop(0, '#0b1030'); floor.addColorStop(1, '#05060f');
-    ctx.fillStyle = floor; ctx.fillRect(0, 0, W, H);
+    const P = this.profOn ? performance.now.bind(performance) : null, T0 = P && P();
+    // arena floor + nebula, painted into a quarter-res layer and blitted once (6 full-screen fills -> 1)
+    if (!this.bg) { this.bg = document.createElement('canvas'); this.bg.width = W / 4; this.bg.height = H / 4; this.bgx = this.bg.getContext('2d'); }
+    { const bx = this.bgx; bx.setTransform(0.25, 0, 0, 0.25, 0, 0); bx.globalCompositeOperation = 'source-over';
+      if (!this.floorGrad) { this.floorGrad = bx.createRadialGradient(W / 2, H / 2, 50, W / 2, H / 2, W * 0.7); this.floorGrad.addColorStop(0, '#0b1030'); this.floorGrad.addColorStop(1, '#05060f'); }
+      bx.fillStyle = this.floorGrad; bx.fillRect(0, 0, W, H); bx.globalCompositeOperation = 'lighter'; this.drawNebula(bx, g); }
+    ctx.drawImage(this.bg, 0, 0, W, H);
 
     ctx.globalCompositeOperation = 'lighter';
-    this.drawNebula(ctx, g);
     this.drawGrid(ctx, g);
+    const T1 = P && P();
     this.drawBorder(ctx, g);
     if (g.phase !== 'intro' || true) {
       this.drawTrails(ctx, g);
@@ -245,23 +253,30 @@ export class Renderer {
       this.drawBullets(ctx, g);
       if (g.phase !== 'dead') this.drawPlayer(ctx, g);
     }
+    const T2 = P && P();
     this.drawParticles(ctx);
     ctx.globalCompositeOperation = 'source-over';
     this.drawTexts(ctx);
+    const T3 = P && P();
 
     // screen space
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     const usePost = this.post && this.post.on && this.quality > 0.45;
     if (!usePost && this.quality > 0.6 && !opts.noBloom) this.bloom(ctx, cw, ch);
-    this.drawVignette(ctx);
+    if (!usePost) this.drawVignette(ctx);
+    const T4 = P && P();
     if (this.flash > 0) {
       ctx.fillStyle = `rgba(${this.flashColor},${Math.min(0.5, this.flash * 0.6)})`;
       ctx.fillRect(0, 0, cw, ch);
     }
     if (!opts.noHud) this.drawHud(ctx, g);
     if (this.banner && !opts.noHud) this.drawBanner(ctx);
+    const T5 = P && P();
     if (this.post) { if (this.post.on !== (this.quality > 0.45)) this.post.setVisible(this.quality > 0.45); if (this.post.on) this.post.draw(dt, this.shake + this.flash); }
+    if (P) { const T6 = P(), pr = this.prof || (this.prof = { bg: [], world: [], fx: [], bloom: [], hud: [], post: [] });
+      pr.bg.push(T1 - T0); pr.world.push(T2 - T1); pr.fx.push(T3 - T2); pr.bloom.push(T4 - T3); pr.hud.push(T5 - T4); pr.post.push(T6 - T5); }
   }
+  setRenderScale(s) { s = Math.max(0.5, Math.min(1, s)); if (Math.abs(s - this.renderScale) < 0.01) return; this.renderScale = s; this.resize(); }
 
   stepFx(g, dt) {
     this.shake = Math.max(0, this.shake - dt * 1.8);

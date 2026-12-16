@@ -28,7 +28,7 @@ export function buildWave(n, rng) {
   const boss = isBossWave(n) ? bossFor(n) : null;
   const types = unlocked(n);
   const intro = boss ? null : INTRO[n] || null;
-  let budget = boss ? 10 + n * 2.4 : 15 + n * 9 + (n > FINAL_WAVE ? (n - FINAL_WAVE) * 7 : 0);
+  let budget = boss ? 5 + n * 1.5 : 15 + n * 9 + (n > FINAL_WAVE ? (n - FINAL_WAVE) * 7 : 0);
   const span = boss ? 40 : WAVE_TIME - 2.5;
   const e0 = rng.int(0, 3);
   spawns.push({ t: boss ? 2.5 : 0.2, type: 'drifter', count: Math.min(7, 4 + Math.floor(n / 2)), edge: e0 });

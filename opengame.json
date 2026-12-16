@@ -1,7 +1,7 @@
 {
   "title": "Echo Loop",
   "tagline": "Every wave you survive becomes a ghost that replays your exact moves \u2014 and fights beside you.",
-  "description": "Every 20-second wave you survive becomes an echo: a ghost that replays your exact movement and shots and fights beside you. Weave tether beams between yourself and your echoes, sync up with them for bonus damage, and Rewind 2 seconds to dodge and detonate a time-scar. 12 waves, 10 enemy types (one new type introduced per wave), 3 bosses including the Archivist, which turns your own past path into a hunter. 24 upgrades, 3 cores, 13 feats that unlock ship colours, WebGL bloom post-FX, daily seed, endless mode, gamepad support, hold R to restart instantly.",
+  "description": "Every 20-second wave you survive becomes an echo: a ghost that replays your exact movement and shots and fights beside you. Weave tether beams between yourself and your echoes, sync up with them for bonus damage, and Rewind 2 seconds to dodge and detonate a time-scar. 12 waves, 10 enemy types (one new type introduced per wave), 3 bosses including the Archivist, which turns your own past path into a hunter. 26 upgrades, 3 cores, 13 feats that unlock ship colours, WebGL bloom post-FX, daily seed, shareable seeded challenge links, assist mode, endless mode, gamepad support, hold R to restart instantly.",
   "genre": "shooter-survival",
   "kind": "game",
   "build": {

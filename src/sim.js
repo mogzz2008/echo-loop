@@ -21,18 +21,19 @@ export const ENEMY = {
   bomber: { hp: 3, r: 14, speed: 150, score: 20, shard: 1 },
   sniper: { hp: 9, r: 16, speed: 80, score: 40, shard: 3 },
   warden: { hp: 180, r: 56, speed: 70, score: 1500, shard: 30 },
-  paradox: { hp: 290, r: 60, speed: 90, score: 4000, shard: 60 },
+  paradox: { hp: 260, r: 60, speed: 90, score: 4000, shard: 60 },
   archivist: { hp: 380, r: 64, speed: 0, score: 9000, shard: 80 },
 };
 
 const PLAYER_R = 13, PLAYER_HIT_R = 9;
 
 export class Game {
-  constructor({ seed = 1, core = 'pulse', daily = false } = {}) {
-    this.seed = seed; this.core = core; this.daily = daily;
+  constructor({ seed = 1, core = 'pulse', daily = false, assist = false } = {}) {
+    this.seed = seed; this.core = core; this.daily = daily; this.assist = assist;
     this.rng = new RNG(seed);
     this.offerRng = new RNG((seed ^ 0x9e3779b9) >>> 0);
     this.stats = baseStats(core);
+    if (assist) this.stats.maxHp += 2;
     this.levels = {};
     this.player = { x: W / 2, y: H / 2, vx: 0, vy: 0, r: PLAYER_R, hp: this.stats.maxHp, aim: 0, fireCd: 0,
       inv: 0, dashT: 0, dashCd: 0, dashDx: 1, dashDy: 0, novaT: 2, firing: false, rewindCd: 0 };
@@ -69,7 +70,7 @@ export class Game {
     this.shadows = [];
     this.trails = [];
     this.beams = []; this.ghost = null;
-    this.hn = 0; this.feats.hitThisWave = false;
+    this.hn = 0; this.feats.hitThisWave = false; this.healedWave = false;
     this.feats.maxEchoes = Math.max(this.feats.maxEchoes, this.echoes.length);
     // Boss waves open with a free heart so a boss is a test, not an attrition wall.
     if (spec.boss && p.hp < this.stats.maxHp) { p.hp++; this.emit('bossHeal', {}); }
@@ -329,6 +330,7 @@ export class Game {
     if (reward) {
       this.kills++;
       this.combo++; this.comboT = 2.2; this.bestCombo = Math.max(this.bestCombo, this.combo);
+      if (this.stats.bloodloop && this.combo === 30 && !this.healedWave && this.player.hp < this.stats.maxHp) { this.player.hp++; this.healedWave = true; this.emit('heal', { x: this.player.x, y: this.player.y }); }
       const pts = Math.round(def.score * this.mult);
       this.score += pts;
       for (let i = 0; i < def.shard; i++) {
@@ -415,6 +417,7 @@ export class Game {
   }
 
   enemyShot(x, y, a, speed, kind = 'orb') {
+    if (this.assist) speed *= 0.82;
     this.ebullets.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: kind === 'big' ? 11 : 7, life: 7, kind });
   }
 
@@ -562,7 +565,7 @@ export class Game {
         this.spawnOrbs(b); this.emit('shieldUp', { x: b.x, y: b.y });
       }
     } else if (b.orbsAlive <= 2 && b.spawnT <= 0) {
-      b.exposedT = 6; b.shielded = false; this.hitstop = Math.max(this.hitstop, 0.08);
+      b.exposedT = 7; b.shielded = false; this.hitstop = Math.max(this.hitstop, 0.08);
       this.emit('shieldDown', { x: b.x, y: b.y });
     } else b.shielded = true;
     if (b.phase === 1 && b.hp < b.maxHp * 0.55) { b.phase = 2; this.hitstop = 0.15; this.emit('bossPhase', { x: b.x, y: b.y, phase: 2 }); }
@@ -573,13 +576,13 @@ export class Game {
     if (b.fireT <= 0) {
       const arms = b.phase === 1 ? 2 : 3;
       b.angle += 0.33;
-      for (let k = 0; k < arms; k++) this.enemyShot(b.x, b.y, b.angle + k * Math.PI * 2 / arms, 190);
+      for (let k = 0; k < arms; k++) this.enemyShot(b.x, b.y, b.angle + k * Math.PI * 2 / arms, 170);
       b.fireT = b.phase === 1 ? 0.3 : 0.2;
     }
     if (b.subT <= 0) {
       if (b.phase === 2) {
         for (let k = 0; k < 12; k++) this.enemyShot(b.x, b.y, k * Math.PI / 6 + b.t, 160, 'big');
-        this.spawnPack({ type: 'drifter', count: 3, edge: this.rng.int(0, 3) });
+        this.spawnPack({ type: "drifter", count: 2, edge: this.rng.int(0, 3) });
       }
       b.subT = b.phase === 1 ? 8 : 6;
     }

@@ -24,7 +24,7 @@ export function baseStats(coreId = 'pulse') {
     fireRate: 6, dmg: 1, shots: 1, spread: 0.08, pierce: 0, bulletSpeed: 900, range: 0.85, bulletSize: 5,
     bounce: 0, tether: 0, chain: 0, resonance: 0, maxEchoes: 3, echoPower: 0.6, echoFireMult: 1,
     dashTrail: 0, magnet: 90, maxHp: 6, nova: 0, homing: 0, timeBrake: 0, moveSpeed: 330, crit: 0.05,
-    synchrony: 0, martyr: 0, aegis: 0, decoy: 0, quickRewind: 0,
+    bloodloop: 0, synchrony: 0, martyr: 0, aegis: 0, decoy: 0, quickRewind: 0,
     ...core.stats,
   };
 }
@@ -60,6 +60,10 @@ export const UPGRADES = [
     text: () => 'Echo shots +35% damage, +20% fire rate', apply: s => { s.echoPower *= 1.35; s.echoFireMult *= 1.2; } },
   { id: 'nova', name: 'Loop Nova', tag: 'echo', rarity: 'rare', max: 3, icon: 'nova',
     text: l => l === 0 ? 'You and every echo pulse a shockwave every 5s' : 'Nova pulses faster and harder', apply: s => { s.nova += 1; } },
+  { id: 'overclock', name: 'Overclock', tag: 'echo', rarity: 'common', max: 3, icon: 'echopower',
+    text: () => 'Echoes fire 20% faster', apply: s => { s.echoFireMult *= 1.2; } },
+  { id: 'bloodloop', name: 'Blood Loop', tag: 'body', rarity: 'rare', max: 1, icon: 'vital',
+    text: () => 'A 30-kill chain restores 1 heart (once per wave)', apply: s => { s.bloodloop = 1; } },
   { id: 'synchrony', name: 'Synchrony', tag: 'echo', rarity: 'rare', max: 2, icon: 'synchrony',
     text: () => 'Fly close to an echo: you both hit +40% harder', apply: s => { s.synchrony += 1; } },
   { id: 'aegis', name: 'Echo Aegis', tag: 'echo', rarity: 'epic', max: 2, icon: 'aegis',
